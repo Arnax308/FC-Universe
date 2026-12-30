@@ -7,11 +7,14 @@ from sqlalchemy.orm import Session
 from fc_universe.api.common import (
     club_brief, current_season_year, season_label, trophy_dict, trophy_rows,
 )
+from fc_universe.api.fixtures import fixture_dict
+from fc_universe.api.stats import player_brief
 from fc_universe.database import get_db
 from fc_universe.models import (
     Career, Club, ClubSeasonStats, Competition, Manager, Player, Season, Transfer,
 )
 from fc_universe.schemas.club import ClubOut
+from fc_universe.services.club_story import record_book, rivalry
 
 router = APIRouter(tags=["clubs"])
 
@@ -169,6 +172,7 @@ def get_club(career_id: int, club_id: int, db: Session = Depends(get_db)):
         top_player_overall=top.overall if top else None,
         top_player_id=top.id if top else None,
         top_player_game_id=top.game_id if top else None,
+        top_player_number=top.jersey_number if top else None,
         transfers_count=spent[1] + received[1],
         total_spent=float(spent[0]),
         total_received=float(received[0]),
@@ -182,6 +186,36 @@ def get_club(career_id: int, club_id: int, db: Session = Depends(get_db)):
         season_label=season_label(year),
     )
     return data
+
+
+@router.get("/careers/{career_id}/clubs/{club_id}/story")
+def club_story(career_id: int, club_id: int, db: Session = Depends(get_db)):
+    """The club's record book and its rivalry, from everything this career has on file."""
+    career = db.get(Career, career_id)
+    club = db.query(Club).filter(Club.career_id == career_id, Club.id == club_id).first()
+    if not career or not club:
+        raise HTTPException(status_code=404, detail="Club not found")
+    book = record_book(db, career, club)
+    derby = rivalry(db, career, club)
+    if derby:
+        rival = derby["rival"]
+        names = {c.id: c.name for c in db.query(Competition).filter(Competition.career_id == career_id)}
+        sides = {c.id: club_brief(c) for c in (club, rival)}
+        won = [e.related_club_id for e, *_ in trophy_rows(db, career_id, [club.id, rival.id])]
+        derby = {
+            **derby, "rival": sides[rival.id], "position_label": season_label(derby.pop("position_year")),
+            "meetings": [fixture_dict(m, sides, competition=names.get(m.competition_id)) for m in derby["meetings"]],
+            "next": fixture_dict(derby["next"], sides, competition=names.get(derby["next"].competition_id))
+            if derby["next"] else None,
+            "trophies": (won.count(club.id), won.count(rival.id)),
+        }
+    return {
+        "since": season_label(book["since"]),
+        "records": {k: {"player": player_brief(p) | {"jersey_number": p.jersey_number}, "value": v,
+                        "still_here": p.current_club_id == club.id}
+                    for k, (p, v) in book["records"].items()},
+        "rivalry": derby,
+    }
 
 
 @router.get("/careers/{career_id}/competitions/{competition_id}/table")

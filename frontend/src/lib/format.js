@@ -58,3 +58,7 @@ export function byGame(careers) {
   careers.forEach((c) => { (games[c.game_version || 'FC 26'] ||= []).push(c) })
   return Object.entries(games).sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
 }
+
+/** 20290901 -> "1 Sep 2029" */
+export const formatGameDate = (n) => new Date(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, n % 100)
+  .toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Integer, String, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, Integer, String, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from fc_universe.database import Base
@@ -21,6 +21,7 @@ class Competition(Base):
     short_name: Mapped[str | None] = mapped_column(String(50))
     type: Mapped[str | None] = mapped_column(String(30))  # league, cup, continental
     country: Mapped[str | None] = mapped_column(String(100))
+    is_renamed: Mapped[bool | None] = mapped_column(Boolean, default=False)  # the user named it: syncs keep it
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Relationships

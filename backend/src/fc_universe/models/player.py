@@ -39,6 +39,10 @@ class Player(Base):
     jersey_number: Mapped[int | None] = mapped_column(Integer)
     is_retired: Mapped[bool | None] = mapped_column(default=False)
     gender: Mapped[int | None] = mapped_column(Integer, default=0)
+    roles: Mapped[str | None] = mapped_column(String(40))  # ",141,43,": see services/roles.py
+    joined_on: Mapped[int | None] = mapped_column(Integer)  # yyyymmdd the player joined the club
+    previous_club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"))
+    loan_from_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"))  # parent club while on loan
     
     # Detailed Stats
     sprint_speed: Mapped[int | None] = mapped_column(Integer)

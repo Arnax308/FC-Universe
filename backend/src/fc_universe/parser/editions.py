@@ -31,6 +31,7 @@ FC27 = Edition(
         "CxJp": {"mCXg": -2, "aQrQ": -2},                   # teamnationlinks
         "CZUM": {"ykFq": -1, "qvmK": 2000},                 # players.playerid, contractvaliduntil
         "Knen": {"mCXg": -1},                               # manager.teamid
+        "rIsB": {"wDHM": -2, "ykFq": -1},                   # previousteam.previousteamid, playerid
     },
 )
 

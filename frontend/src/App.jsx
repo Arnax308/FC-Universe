@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
 import Layout from './Layout'
 import Careers from './Careers'
 import Players from './Players'
+import Scouting from './Scouting'
 import Stats from './Stats'
 import Competitions from './Competitions'
 import PlayerProfile from './PlayerProfile'
@@ -27,6 +28,7 @@ function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<Careers />} />
           <Route path="careers" element={<Careers />} />
+          <Route path="scouting" element={<Scouting />} />
           <Route path="stats" element={<Stats />} />
           <Route path="competitions" element={<Competitions />} />
           <Route path="players" element={<Players />} />

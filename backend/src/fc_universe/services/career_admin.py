@@ -17,7 +17,7 @@ from fc_universe.config import settings
 from fc_universe.models import (
     Award, Career, Club, ClubSeasonStats, Competition, CompetitionChampion, CompetitionFixture, CompetitionSeason,
     CompetitionTableRow, Manager,
-    ManagerSeasonHistory, Player, PlayerCompetitionStats, PlayerSeasonStats, Record, Season, TimelineEvent,
+    ManagerSeasonHistory, Player, PlayerMove, PlayerCompetitionStats, PlayerSeasonStats, Record, Season, ShortlistEntry, TimelineEvent,
     Transfer,
 )
 
@@ -70,8 +70,8 @@ def delete_career(db: Session, career: Career) -> None:
     )).delete(synchronize_session=False)
     db.query(CompetitionSeason).filter(CompetitionSeason.competition_id.in_(comp_ids)).delete(
         synchronize_session=False)
-    for model in (PlayerCompetitionStats, CompetitionChampion, CompetitionFixture, CompetitionTableRow, ManagerSeasonHistory, TimelineEvent, Transfer,
-                  Award, Record, Manager):
+    for model in (PlayerCompetitionStats, CompetitionChampion, CompetitionFixture, CompetitionTableRow, ManagerSeasonHistory, TimelineEvent, PlayerMove,
+                  Transfer, Award, Record, Manager, ShortlistEntry):
         db.query(model).filter(model.career_id == cid).delete(synchronize_session=False)
     for model in (Player, Club, Competition, Season):
         db.query(model).filter(model.career_id == cid).delete(synchronize_session=False)

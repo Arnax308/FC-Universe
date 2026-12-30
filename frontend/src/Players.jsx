@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import { apiGet, qs } from './lib/api'
 import { FutCard } from './components/broadcast'
-import { EmptyState, ErrorState, Icon, Loader, PageHeader, PillGroup } from './components/ui'
+import SuggestBar from './components/SuggestBar'
+import { EmptyState, ErrorState, Loader, PageHeader, PillGroup } from './components/ui'
 
 const PAGE = 60
 const POSITIONS = ['', 'GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST']
 
 export default function Players() {
   const { career } = useOutletContext()
+  const navigate = useNavigate()
   const [scope, setScope] = useState('mine')
   const [gender, setGender] = useState(0)
   const [position, setPosition] = useState('')
@@ -71,17 +73,16 @@ export default function Players() {
             {POSITIONS.map((p) => <option key={p} value={p}>{p || 'All'}</option>)}
           </select>
         </label>
-        <label className="relative flex-1 lg:max-w-sm">
-          <span className="sr-only">Search players</span>
-          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-chalk-dim" />
-          <input
-            type="search"
+        <div className="flex-1 lg:max-w-md">
+          <SuggestBar
+            careerId={career.id}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
+            onPick={(s) => navigate(s.type === 'player' ? `/players/${s.id}` : s.type === 'club' ? `/clubs/${s.id}` : `/scouting${qs({ [s.type]: s.id })}`)}
+            label="Search players"
             placeholder="Search by name…"
-            className="w-full rounded-lg bg-night py-2 pl-10 pr-3 ring-1 ring-white/15 placeholder:text-chalk-dim/60"
           />
-        </label>
+        </div>
       </div>
 
       {state.error ? <ErrorState error={state.error} /> : state.loading && !state.items.length ? <Loader label="Scouting" /> : state.items.length === 0 ? (

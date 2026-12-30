@@ -167,7 +167,7 @@ function Awards({ careerId }) {
                   {world.map((a) => <Podium key={a.key} award={a} />)}
                   {club.length > 0 && (
                     <div>
-                      <h3 className="mb-2 text-xl text-club-1">Your club</h3>
+                      <h3 className="mb-2 text-xl text-club-text">Your club</h3>
                       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{club.map((a) => <AwardCard key={a.key} a={a} />)}</ul>
                     </div>
                   )}

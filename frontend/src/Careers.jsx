@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { apiDelete, apiPost, qs, unwrap, useApi } from './lib/api'
-import { ThemeScope, PitchLines } from './components/broadcast'
+import { ThemeScope } from './components/broadcast'
 import { ClubCrest } from './components/media'
 import { Async, EmptyState, Icon, PageHeader, SectionBanner, StatTile } from './components/ui'
 import Modal from './components/Modal'
@@ -84,7 +84,7 @@ function UniverseCard({ career, active, onSelect, onSync, onKeep, onTrack, onRem
         <div className={`flex flex-1 flex-col px-4 pb-4 ${orphaned && !career.is_preserved ? 'pt-4' : 'pt-10'}`}>
           <h3 className="text-3xl leading-none">{career.name}</h3>
           {orphaned && career.is_preserved && <p className="label mt-1 text-chalk-dim">Save deleted · history kept</p>}
-          <p className="mt-1 font-semibold text-club-1">{career.team_name || 'Unknown club'}</p>
+          <p className="mt-1 font-semibold text-club-text">{career.team_name || 'Unknown club'}</p>
           <p className="text-sm text-chalk-dim">Manager · {career.manager_name || '—'}</p>
           <dl className="mt-4 grid grid-cols-2 gap-2">
             <div className="rounded-lg bg-white/5 p-2">
@@ -239,8 +239,8 @@ export default function Careers() {
         <section className="mb-10">
           <SectionBanner title="Now showing" kicker={career.name} color="club" />
           <div className="relative overflow-hidden rounded-2xl border-2 border-club-1 bg-night-800">
-            <div className="grass absolute inset-0 opacity-50" aria-hidden="true" />
-            <PitchLines />
+            <div className="stripes absolute inset-0" aria-hidden="true" />
+            <div className="absolute inset-0 bg-gradient-to-r from-night via-night/80 to-night/20" aria-hidden="true" />
             <div className="relative grid gap-4 p-5 md:grid-cols-[auto_1fr] md:items-center">
               <ClubCrest club={career.team} gameId={career.team_id} name={career.team_name} className="h-28 w-28" />
               <div>

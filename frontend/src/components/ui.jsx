@@ -34,7 +34,7 @@ export function SectionBanner({ kicker, title, color = 'flood', right, as: Tag =
 
 /** Big page header: outlined echo text behind a solid title. */
 export function PageHeader({ kicker, title, children, accent = 'flood' }) {
-  const accentText = { flood: 'text-flood', pitch: 'text-pitch', derby: 'text-derby', cyan: 'text-cyan', violet: 'text-violet', club: 'text-club-1', tangerine: 'text-tangerine', pink: 'text-pink' }[accent]
+  const accentText = { flood: 'text-flood', pitch: 'text-pitch', derby: 'text-derby', cyan: 'text-cyan', violet: 'text-violet', club: 'text-club-text', tangerine: 'text-tangerine', pink: 'text-pink' }[accent]
   return (
     <header className="relative mb-8 animate-rise">
       <p className={`label mb-2 flex items-center gap-2 ${accentText}`}>
@@ -148,7 +148,7 @@ export function StatBar({ label, value, max = 99, delay = 0 }) {
 /** Stat tile: label + huge number, coloured top edge. */
 export function StatTile({ label, value, sub, color = 'flood', icon }) {
   const edge = { flood: 'border-flood', pitch: 'border-pitch', derby: 'border-derby', cyan: 'border-cyan', violet: 'border-violet', tangerine: 'border-tangerine', club: 'border-club-1', pink: 'border-pink' }[color]
-  const text = { flood: 'text-flood', pitch: 'text-pitch', derby: 'text-derby', cyan: 'text-cyan', violet: 'text-violet', tangerine: 'text-tangerine', club: 'text-club-1', pink: 'text-pink' }[color]
+  const text = { flood: 'text-flood', pitch: 'text-pitch', derby: 'text-derby', cyan: 'text-cyan', violet: 'text-violet', tangerine: 'text-tangerine', club: 'text-club-text', pink: 'text-pink' }[color]
   return (
     <div className={`panel overflow-hidden border-t-4 p-4 ${edge}`}>
       <div className="flex items-center justify-between">

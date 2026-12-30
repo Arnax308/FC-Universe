@@ -37,6 +37,7 @@ class ClubOut(ClubBase):
     top_player_overall: int | None = None
     top_player_id: int | None = None
     top_player_game_id: int | None = None
+    top_player_number: int | None = None
     transfers_count: int | None = 0
     total_spent: float | None = 0
     total_received: float | None = 0

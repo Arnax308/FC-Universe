@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useApi } from './lib/api'
 import { formatFee, playerName, seasonLabel, statColor } from './lib/format'
 import { FutCard, LowerThird, PitchLines, ThemeScope } from './components/broadcast'
 import { ClubCrest, TrophyImage } from './components/media'
+import { HonourChip, RoleChip, StarButton } from './components/players'
+import RenameTrophy from './components/RenameTrophy'
 import { Async, EmptyState, Flag, Icon, PositionChip, SectionBanner, StatBar } from './components/ui'
 
 const GROUPS = [
@@ -148,50 +150,94 @@ function FragmentRows({ children }) {
   return <>{children}</>
 }
 
-function TrophyCabinet({ trophies, awards }) {
-  const items = [
-    ...awards.map((a) => ({ name: a.name, sub: a.competition, icon: a.icon, year: a.season_year, kind: 'Individual', club: null })),
-    ...trophies.map((t) => ({ ...t, sub: t.club?.name, kind: t.category === 'international' ? 'International' : 'Team' })),
-  ].sort((a, b) => (b.year || 0) - (a.year || 0))
-  const counts = {}
-  items.forEach((t) => { counts[t.name] = (counts[t.name] || 0) + 1 })
+/** One shelf per club and national team, plus the player's own awards. */
+function TrophyCabinets({ cabinets, careerId, onRenamed }) {
+  const total = cabinets.reduce((sum, c) => sum + c.total, 0)
+  const real = cabinets.some((c) => c.trophies.some((t) => t.seasons.some((s) => s.real)))
   return (
     <section className="panel p-5">
-      <SectionBanner title="Trophy cabinet" kicker={items.length ? `${items.length} honours` : null} color="flood" />
-      {items.length ? (
-        <>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, c]) => (
-              <span key={name} className="chip bg-flood/15 text-flood">{c}× {name}</span>
-            ))}
-          </div>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {items.map((t, i) => (
-              <li key={`${t.name}-${t.year}-${i}`} className={`flex flex-col items-center rounded-xl bg-gradient-to-b p-3 text-center ${t.kind === 'Individual' ? 'from-cyan/15' : t.kind === 'International' ? 'from-pink/15' : 'from-flood/15'} to-transparent`}>
-                <TrophyImage src={t.icon} name={t.name} className="h-14 w-14" />
-                <span className="mt-2 font-head text-sm font-bold uppercase leading-tight">{t.name}</span>
-                {t.sub && <span className="mt-0.5 flex items-center gap-1 text-xs text-chalk-dim">{t.club && <ClubCrest club={t.club} className="h-4 w-4" />}{t.sub}</span>}
-                <span className="label mt-0.5">{seasonLabel(t.year)} · {t.kind}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+      <SectionBanner title="Trophy cabinets" kicker={total ? `${total} honours` : null} color="flood" />
+      {cabinets.length ? (
+        <div className="space-y-4">
+          {cabinets.map((c) => (
+            <section key={`${c.kind}-${c.name}`} className="rounded-xl bg-black/30 p-4">
+              <h3 className="mb-3 flex items-center gap-3 text-xl">
+                {c.kind === 'individual' ? <Icon name="military_tech" fill className="text-3xl text-cyan" /> : <ClubCrest club={c.club} name={c.name} className="h-9 w-9" />}
+                {c.club ? <Link to={`/clubs/${c.club.id}`} className="hover:underline">{c.name}</Link> : c.name}
+                <span className="num ml-auto text-2xl text-flood">{c.total}</span>
+              </h3>
+              <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                {c.trophies.map((t) => (
+                  <li key={t.name} className="flex gap-3">
+                    <TrophyImage src={t.icon} name="" className="h-10 w-10 shrink-0 !text-3xl" />
+                    <div className="min-w-0">
+                      <div className="font-head text-lg font-bold leading-tight">{t.count > 1 && <span className="text-flood">{t.count}× </span>}{t.name}</div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {t.seasons.map((s, i) => (
+                          <span key={i} title={s.real ? 'Real life' : 'This career'} className={`rounded px-1.5 text-sm tabular-nums ${s.real ? 'text-chalk-dim ring-1 ring-inset ring-white/20' : 'bg-flood font-semibold text-night'}`}>{s.label}</span>
+                        ))}
+                      </div>
+                      <RenameTrophy careerId={careerId} trophy={t} onRenamed={onRenamed} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {real && <p className="text-sm text-chalk-dim">Yellow seasons were won in this career. Outlined ones were won in real life before it began (source: Wikipedia, CC BY-SA 4.0; smaller cups can be missing).</p>}
+        </div>
       ) : <p className="text-chalk-dim">No silverware yet.</p>}
     </section>
   )
 }
 
-function Profile({ data }) {
-  const { player, stats, transfers, awards, trophies, timeline, conversion_plans: plans } = data
+const MOVE_LABEL = { loan: 'Loan', free: 'Free transfer', release: 'Released', first: 'First club' }
+
+function TransferHistory({ transfers }) {
+  return (
+    <section className="panel p-5">
+      <SectionBanner title="Transfer history" kicker={transfers.length ? 'Newest first' : null} color="tangerine" />
+      {transfers.length ? (
+        <ol className="space-y-2">
+          {transfers.map((t, i) => (
+            <li key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg bg-white/5 px-3 py-2">
+              <span className="num text-lg" title={t.date || undefined}>{t.date ? new Date(`${t.date}T00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : t.year || 'Now'}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {t.from_club_name && (
+                  <span className="flex items-center gap-2 text-chalk-dim">
+                    <ClubCrest club={t.from_club} name={t.from_club_name} className="h-6 w-6 shrink-0" />{t.from_club_name}
+                    <Icon name="arrow_forward" className="text-lg text-tangerine" />
+                  </span>
+                )}
+                <span className="flex items-center gap-2 font-semibold">
+                  <ClubCrest club={t.to_club} name={t.to_club_name} className="h-6 w-6 shrink-0" />{t.to_club_name}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className="block font-head font-bold text-flood">{t.fee ? formatFee(t.fee) : MOVE_LABEL[t.type] || ''}</span>
+                {t.real && <span className="label">Real life</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-chalk-dim">No moves known for this player.</p>}
+    </section>
+  )
+}
+
+function Profile({ data, careerId, onChanged }) {
+  const navigate = useNavigate()
+  const { player, stats, transfers, cabinets, highlights, roles, timeline, conversion_plans: plans } = data
   const isGk = player.position === 'GK'
   const groups = isGk ? [GK_GROUP, ...GROUPS.slice(5)] : GROUPS
   const potentialGap = (player.potential || 0) - (player.overall || 0)
 
   return (
     <ThemeScope club={player.club}>
-      <Link to="/players" className="mb-4 inline-flex items-center gap-1 font-head font-bold uppercase text-chalk-dim hover:text-chalk">
-        <Icon name="arrow_back" /> Players
-      </Link>
+      {/* Back to wherever the player was found, scouting filters included */}
+      <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/players'))} className="mb-4 inline-flex items-center gap-1 font-head font-bold uppercase text-chalk-dim hover:text-chalk">
+        <Icon name="arrow_back" /> Back
+      </button>
 
       {/* Hero */}
       <section className="relative mb-8 overflow-hidden rounded-3xl border-2 border-club-1 bg-night-800">
@@ -208,8 +254,9 @@ function Profile({ data }) {
               {data.national_team && <span className="chip bg-pink text-night"><Icon name="flag" className="text-base" /> {data.national_team.name} squad</span>}
               {player.is_retired && <span className="chip bg-derby">Retired</span>}
             </div>
+            {highlights.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5">{highlights.map((h) => <HonourChip key={h.title} honour={h} />)}</div>}
             <LowerThird title={playerName(player)} subtitle={player.club?.name || 'Free agent'} />
-            <dl className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <dl className="mt-5 grid grid-cols-3 gap-2 xl:grid-cols-6">
               {[
                 ['Age', player.age ?? '—'],
                 ['Height', player.height_cm ? `${player.height_cm}cm` : '—'],
@@ -224,13 +271,16 @@ function Profile({ data }) {
                 </div>
               ))}
             </dl>
+            <div className="mt-4 flex flex-wrap gap-2">
+            <StarButton key={player.id} careerId={careerId} player={player} starred={data.shortlisted} withLabel className="bg-black/50 px-3" />
             {player.club && (
-              <Link to={`/clubs/${player.club.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-black/50 px-3 py-2 hover:bg-black/70">
+              <Link to={`/clubs/${player.club.id}`} className="inline-flex items-center gap-2 rounded-lg bg-black/50 px-3 py-2 hover:bg-black/70">
                 <ClubCrest club={player.club} className="h-7 w-7" />
                 <span className="font-head font-bold uppercase">{player.club.name}</span>
                 <Icon name="arrow_forward" className="text-chalk-dim" />
               </Link>
             )}
+            </div>
           </div>
         </div>
       </section>
@@ -246,6 +296,13 @@ function Profile({ data }) {
               <Stars label="Int. reputation" value={player.international_rep} />
             </div>
           </section>
+
+          {roles.length > 0 && (
+            <section className="panel p-5">
+              <SectionBanner title="Best roles" color="pitch" />
+              <div className="flex flex-wrap gap-2">{roles.map((r) => <RoleChip key={r.id} role={r} />)}</div>
+            </section>
+          )}
 
           {plans?.length > 0 && (
             <section className="panel p-5">
@@ -283,26 +340,8 @@ function Profile({ data }) {
 
           <SeasonStats stats={stats} totals={data.career_totals} isGk={isGk} />
 
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
-            <TrophyCabinet trophies={trophies} awards={awards} />
-
-            <section className="panel p-5">
-              <SectionBanner title="Transfers" color="tangerine" />
-              {transfers.length ? (
-                <ul className="space-y-2">
-                  {transfers.map((t, i) => (
-                    <li key={i} className="flex items-center gap-2 rounded-lg bg-white/5 p-2">
-                      <ClubCrest club={t.from_club} name={t.from_club_name} className="h-7 w-7" />
-                      <Icon name="double_arrow" className="text-tangerine" />
-                      <ClubCrest club={t.to_club} name={t.to_club_name} className="h-7 w-7" />
-                      <span className="min-w-0 flex-1 truncate text-sm">{t.to_club_name}</span>
-                      <span className="num text-lg text-flood">{t.type === 'loan' ? 'Loan' : formatFee(t.fee)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-chalk-dim">No moves logged in this universe.</p>}
-            </section>
-          </div>
+          <TrophyCabinets cabinets={cabinets} careerId={careerId} onRenamed={onChanged} />
+          <TransferHistory transfers={transfers} />
 
           {timeline.length > 0 && (
             <section className="panel p-5">
@@ -326,7 +365,8 @@ function Profile({ data }) {
 export default function PlayerProfile() {
   const { career } = useOutletContext()
   const { id } = useParams()
-  const state = useApi(career ? `/careers/${career.id}/players/${id}/profile` : null)
+  const [version, setVersion] = useState(0) // bumped to read the profile again after a rename
+  const state = useApi(career ? `/careers/${career.id}/players/${id}/profile?v=${version}` : null)
   if (!career) return <EmptyState icon="public" title="No universe selected" />
-  return <Async state={state} loadingLabel="Pulling up the player">{(data) => <Profile data={data} />}</Async>
+  return <Async state={state} loadingLabel="Pulling up the player">{(data) => <Profile data={data} careerId={career.id} onChanged={() => setVersion((v) => v + 1)} />}</Async>
 }

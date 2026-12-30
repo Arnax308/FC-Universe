@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Integer, String, Float, DateTime, ForeignKey
+from sqlalchemy import Integer, String, Float, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from fc_universe.database import Base
@@ -31,3 +31,19 @@ class Transfer(Base):
 
     def __repr__(self) -> str:
         return f"<Transfer(id={self.id}, player={self.player_id}, fee={self.fee})>"
+
+
+class PlayerMove(Base):
+    """A spell at a club that has ended. The save only knows a player's latest move (see
+    Player.joined_on), so each one is kept here when the next replaces it."""
+
+    __tablename__ = "player_moves"
+    __table_args__ = (UniqueConstraint("player_id", "joined_on", "to_club_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    career_id: Mapped[int] = mapped_column(ForeignKey("careers.id"), nullable=False, index=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), nullable=False, index=True)
+    from_club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"))
+    to_club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id"))
+    joined_on: Mapped[int | None] = mapped_column(Integer)  # yyyymmdd
+    left_on: Mapped[int | None] = mapped_column(Integer)

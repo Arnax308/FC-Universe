@@ -91,6 +91,10 @@ HONOUR_WEIGHT = {
 STALE_HOLDERS: dict[str, dict[int, int]] = {"fc27": {980: 1362}}
 
 
+# Unnamed competitions no career ever plays: they keep the holder every new save starts with.
+UNPLAYED_HOLDERS: dict[int, int] = {214: 231, 365: 306, 390: 112893, 1015: 110395, 5070: 116033}
+
+
 def known_cups(edition: str = "fc26") -> dict[int, tuple[str, str]]:
     """Every compobjid of a game that we can name, with (name, type)."""
     out = {cid: ASSET_COMPETITIONS[asset] for cid, asset in COMPOBJ_ASSETS[edition].items()}

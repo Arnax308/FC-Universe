@@ -12,6 +12,7 @@ const NAV = [
   { to: '/career', label: 'Legacy', icon: 'military_tech' },
   { to: '/stats', label: 'Stats', icon: 'leaderboard' },
   { to: '/competitions', label: 'Fixtures', icon: 'event' },
+  { to: '/scouting', label: 'Scouting', icon: 'person_search' },
   { to: '/players', label: 'Players', icon: 'directions_run' },
   { to: '/clubs', label: 'Clubs', icon: 'shield' },
   { to: '/transfers', label: 'Transfers', icon: 'swap_horiz' },
@@ -160,17 +161,17 @@ export default function Layout() {
   const tickerItems = (headlines.data || []).map((e) => e.description)
 
   return (
-    <ThemeScope club={career?.team} className="min-h-screen">
+    <ThemeScope club={career?.team} className="club-wash min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-flood focus:px-4 focus:py-2 focus:text-night">Skip to content</a>
 
       {/* Left rail */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 bg-night-800/95 lg:flex">
-        <div className="stripes h-2 shrink-0" aria-hidden="true" />
+        <div className="kit-trim h-2 shrink-0" aria-hidden="true" />
         <NavLink to="/" className="flex items-center gap-3 px-5 py-5">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-chalk text-night shadow-[0_0_0_4px_rgb(var(--club-1))]">
             <Icon name="sports_soccer" fill className="text-3xl" />
           </span>
-          <span className="font-display text-2xl uppercase leading-none">FC<br /><span className="text-club-1">Universe</span></span>
+          <span className="font-display text-2xl uppercase leading-none">FC<br /><span className="text-club-text">Universe</span></span>
         </NavLink>
 
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3">
@@ -208,7 +209,7 @@ export default function Layout() {
         <header className="sticky top-0 z-20 border-b border-white/10 bg-night/90 backdrop-blur">
           <div className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
             <NavLink to="/" className="flex items-center gap-2 lg:hidden" aria-label="FC Universe home">
-              <Icon name="sports_soccer" fill className="text-3xl text-club-1" />
+              <Icon name="sports_soccer" fill className="text-3xl text-club-text" />
             </NavLink>
             {career ? <Scoreboard career={career} summary={summary.data} /> : <span className="font-head text-xl font-black uppercase italic">No universe yet</span>}
             <div className="ml-auto flex items-center gap-2">
@@ -234,13 +235,13 @@ export default function Layout() {
       </div>
 
       {/* Mobile bottom tab bar */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t-2 border-club-1 bg-night-800/95 backdrop-blur lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t-2 border-club-1 bg-night-800/95 backdrop-blur lg:hidden">
         {NAV.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             end={n.end}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 font-head text-[0.6rem] font-bold uppercase ${isActive ? 'bg-club-1 text-club-ink' : 'text-chalk-dim'}`}
+            className={({ isActive }) => `flex min-w-[3.4rem] flex-1 flex-col items-center gap-0.5 py-2 font-head text-[0.6rem] font-bold uppercase ${isActive ? 'bg-club-1 text-club-ink' : 'text-chalk-dim'}`}
           >
             <Icon name={n.icon} className="text-2xl" />
             {n.label}

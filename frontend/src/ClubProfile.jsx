@@ -3,9 +3,12 @@ import { Link, useOutletContext, useParams } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
 import { formatFee, formatMoney, ordinal, POSITION_GROUP, seasonLabel, surname } from './lib/format'
 import { LowerThird, PitchLines, PlayerRow, ThemeScope } from './components/broadcast'
+import { RecordBook, Rivalry } from './components/clubStory'
+import KitShirt from './components/KitShirt'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { MatchList } from './components/matches'
-import { Async, EmptyState, Icon, PillGroup, RatingBadge, SectionBanner, StatTile, Tabs } from './components/ui'
+import RenameTrophy from './components/RenameTrophy'
+import { Async, EmptyState, Icon, PillGroup, SectionBanner, StatTile, Tabs } from './components/ui'
 
 const FORMATION = [
   { group: 'att', count: 3 },
@@ -37,18 +40,18 @@ function pickXI(squad) {
 function Formation({ squad }) {
   const lines = pickXI(squad)
   return (
-    <div className="grass relative overflow-hidden rounded-2xl border-4 border-white/20 px-2 py-6">
+    <div className="grass relative overflow-hidden rounded-2xl border-4 border-club-1 px-2 py-6">
       <PitchLines className="rotate-0" />
       <div className="relative flex flex-col gap-6">
         {lines.map(({ group, line }) => (
-          <div key={group} className="flex justify-center gap-2 sm:gap-6">
+          <div key={group} className="flex justify-center gap-1 sm:gap-6">
             {line.map((p) => (
-              <Link key={p.id} to={`/players/${p.id}`} className="group flex w-16 flex-col items-center text-center sm:w-24">
-                <div className="relative">
-                  <PlayerFace gameId={p.game_id} name={p.known_name} className="h-12 w-12 rounded-full bg-club-1 ring-4 ring-club-2 transition group-hover:scale-110 sm:h-16 sm:w-16" />
+              <Link key={p.id} to={`/players/${p.id}`} className="group flex w-24 min-w-0 flex-col items-center text-center">
+                <div className="relative shrink-0">
+                  <PlayerFace gameId={p.game_id} name={p.known_name} className="stripes-small h-12 w-12 rounded-full ring-4 ring-night/60 transition group-hover:scale-110 sm:h-16 sm:w-16" />
                   <span className="num absolute -right-2 -top-1 rounded bg-night px-1 text-sm text-flood">{p.overall}</span>
                 </div>
-                <span className="mt-1 w-full truncate rounded bg-black/70 px-1 font-head text-xs font-bold uppercase sm:text-sm">{surname(p.known_name)}</span>
+                <span className="mt-1 w-full truncate rounded bg-club-1 px-1 text-club-ink font-head text-xs font-bold uppercase sm:text-sm">{surname(p.known_name)}</span>
               </Link>
             ))}
           </div>
@@ -253,34 +256,40 @@ function SeasonHistory({ careerId, clubId }) {
   )
 }
 
-function Club({ club, careerId }) {
+function Club({ club, careerId, onChanged }) {
   const [tab, setTab] = useState('overview')
   const squad = useApi(`/careers/${careerId}/players?club_id=${club.id}&limit=80`)
+  const story = useApi(`/careers/${careerId}/clubs/${club.id}/story`)
   const transfers = useApi(tab === 'transfers' ? `/careers/${careerId}/transfers?club_id=${club.id}&limit=200` : null)
 
   return (
-    <ThemeScope club={club}>
+    <ThemeScope club={club} className="isolate">
+      <div className="club-wash pointer-events-none fixed inset-0 -z-10 bg-night" aria-hidden="true" />
       <Link to="/clubs" className="mb-4 inline-flex items-center gap-1 font-head font-bold uppercase text-chalk-dim hover:text-chalk">
         <Icon name="arrow_back" /> Clubs
       </Link>
 
       <section className="relative mb-6 overflow-hidden rounded-3xl border-2 border-club-1">
         <div className="stripes absolute inset-0" aria-hidden="true" />
-        <div className="absolute inset-0 bg-gradient-to-r from-night via-night/80 to-night/20" aria-hidden="true" />
-        <ClubCrest club={club} className="pointer-events-none absolute -right-10 -top-10 h-72 w-72 opacity-20 blur-[1px]" />
-        <div className="relative flex flex-col gap-5 p-5 sm:p-8 md:flex-row md:items-end">
+        <div className="absolute inset-0 bg-gradient-to-r from-night via-night/85 to-night/45" aria-hidden="true" />
+        <div className="relative flex flex-col gap-5 p-5 sm:p-8 md:flex-row md:items-center">
           <ClubCrest club={club} className="h-28 w-28 sm:h-36 sm:w-36" />
           <div className="min-w-0 flex-1">
             <div className="mb-3 flex flex-wrap gap-2">
               {club.league && <span className="chip bg-chalk text-night">{club.league}</span>}
               {club.stadium_name && <span className="chip bg-black/60"><Icon name="stadium" className="text-base" /> {club.stadium_name}</span>}
+              {club.manager_name && <span className="chip bg-black/60"><Icon name="sports" className="text-base" /> {club.manager_name}</span>}
               {club.is_user_club && <span className="chip bg-flood text-night">Your club</span>}
               {club.league_position && <span className="chip bg-club-1 text-club-ink">{ordinal(club.league_position)} in league</span>}
             </div>
-            <LowerThird title={club.name} subtitle={club.manager_name ? `Boss · ${club.manager_name}` : null} />
+            <LowerThird title={club.name} />
           </div>
-          <div className="flex gap-2">
-            <RatingBadge value={club.overall_rating} size="lg" label="Team overall" />
+          <div className="absolute right-4 top-3 md:static md:shrink-0">
+            {club.top_player_id ? (
+              <Link to={`/players/${club.top_player_id}`} title={`${club.top_player_name}, the best player here`} className="block transition hover:-translate-y-1">
+                <KitShirt club={club} name={surname(club.top_player_name)} number={club.top_player_number} className="h-32 w-32 drop-shadow-[0_16px_20px_rgb(0_0_0/.55)] md:h-52 md:w-52" />
+              </Link>
+            ) : <KitShirt club={club} className="h-32 w-32 md:h-52 md:w-52" />}
           </div>
         </div>
       </section>
@@ -304,13 +313,20 @@ function Club({ club, careerId }) {
       <div className="mt-6">
         {tab === 'overview' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatTile label="Attack" value={club.attack_rating} color="derby" icon="sports_soccer" />
-              <StatTile label="Midfield" value={club.midfield_rating} color="pitch" icon="hub" />
-              <StatTile label="Defence" value={club.defense_rating} color="cyan" icon="shield" />
-              <StatTile label="Squad size" value={club.squad_count} color="flood" icon="groups" />
-            </div>
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <dl className="panel grid grid-cols-2 gap-px overflow-hidden border-club-1/60 bg-club-1/40 sm:grid-cols-4">
+              {[
+                ['Overall', club.overall_rating], ['Attack', club.attack_rating], ['Midfield', club.midfield_rating], ['Defence', club.defense_rating], ['Players', club.squad_count],
+                ['Net spend', formatMoney(club.net_spend), `${formatFee(club.total_spent)} in, ${formatFee(club.total_received)} out`],
+                ['Prestige at home', club.domestic_prestige ? `${club.domestic_prestige}/10` : '—'],
+                ['Prestige abroad', club.international_prestige ? `${club.international_prestige}/10` : '—'],
+              ].map(([k, v, note]) => (
+                <div key={k} className="bg-night-800 px-4 py-3" title={note}>
+                  <dt className="text-sm text-chalk-dim">{k}</dt>
+                  <dd className="num text-3xl text-club-text">{v ?? '—'}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
               <Async state={squad} loadingLabel="Naming the XI">
                 {(list) => list.length ? (
                   <div>
@@ -319,19 +335,9 @@ function Club({ club, careerId }) {
                   </div>
                 ) : <EmptyState icon="groups" title="No registered players" />}
               </Async>
-              <div className="space-y-3">
-                <StatTile label="Net spend" value={formatMoney(club.net_spend)} color={club.net_spend > 0 ? 'derby' : 'pitch'} icon="payments"
-                  sub={`${formatFee(club.total_spent)} in · ${formatFee(club.total_received)} out`} />
-                <StatTile label="Domestic prestige" value={club.domestic_prestige ? `${club.domestic_prestige}/10` : '—'} color="violet" icon="workspace_premium" />
-                <StatTile label="Int'l prestige" value={club.international_prestige ? `${club.international_prestige}/10` : '—'} color="tangerine" icon="public" />
-                {club.rival && (
-                  <Link to={`/clubs/${club.rival.id}`} className="panel flex items-center gap-3 border-l-4 border-derby p-4 hover:bg-white/5">
-                    <ClubCrest club={club.rival} className="h-10 w-10" />
-                    <div><div className="label text-derby">Rival</div><div className="font-head text-lg font-bold uppercase">{club.rival.name}</div></div>
-                  </Link>
-                )}
-              </div>
+              <Async state={story} loadingLabel="Opening the record book">{(s) => <RecordBook story={s} />}</Async>
             </div>
+            {story.data?.rivalry && <Rivalry club={club} rivalry={story.data.rivalry} />}
           </div>
         )}
 
@@ -365,6 +371,7 @@ function Club({ club, careerId }) {
                       <TrophyImage src={t.icon} name={t.name} className="relative h-20 w-20" />
                       <span className="relative mt-2 font-head text-lg font-extrabold uppercase italic leading-tight">{t.name}</span>
                       <span className="num relative text-flood">{t.season_label}</span>
+                      <div className="relative"><RenameTrophy careerId={careerId} trophy={t} onRenamed={onChanged} /></div>
                     </li>
                   ))}
                 </ul>
@@ -417,7 +424,8 @@ function Club({ club, careerId }) {
 export default function ClubProfile() {
   const { career } = useOutletContext()
   const { id } = useParams()
-  const state = useApi(career ? `/careers/${career.id}/clubs/${id}` : null)
+  const [version, setVersion] = useState(0) // bumped to read the club again after a rename
+  const state = useApi(career ? `/careers/${career.id}/clubs/${id}?v=${version}` : null)
   if (!career) return <EmptyState icon="public" title="No universe selected" />
-  return <Async state={state} loadingLabel="Opening the club">{(club) => <Club club={club} careerId={career.id} />}</Async>
+  return <Async state={state} loadingLabel="Opening the club">{(club) => <Club club={club} careerId={career.id} onChanged={() => setVersion((v) => v + 1)} />}</Async>
 }

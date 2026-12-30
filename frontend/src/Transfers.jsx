@@ -19,7 +19,7 @@ function Deal({ t, i }) {
     <li className="animate-rise" style={{ animationDelay: `${Math.min(i, 20) * 30}ms` }}>
       <ThemeScope club={t.to_club}>
         <div className="relative overflow-hidden rounded-xl bg-night-800 ring-1 ring-white/10">
-          <div className="stripes absolute inset-y-0 right-0 w-2" aria-hidden="true" />
+          <div className="absolute inset-y-0 right-0 w-2 bg-club-1" aria-hidden="true" />
           <div className="grid grid-cols-[auto_1fr] items-center gap-3 p-3 sm:grid-cols-[auto_1fr_auto_auto] sm:gap-5 sm:p-4">
             <div className="relative">
               <PlayerFace gameId={t.player_game_id} name={t.player_name} className="h-14 w-14 rounded-full bg-night-700" />

@@ -154,16 +154,6 @@ def _cached_awards(db: Session, career_id: int) -> list[dict]:
     return hit[1]
 
 
-def player_awards(db: Session, career_id: int, player_id: int) -> list[dict]:
-    out = []
-    for season in _cached_awards(db, career_id):
-        for a in season["awards"]:
-            if a["player"] and a["player"]["id"] == player_id:
-                out.append({"season_year": season["season_year"], "name": a["name"], "competition": a["competition"],
-                            "icon": a["icon"], "value": a["value"], "kind": "Award"})
-    return out
-
-
 @router.get("/careers/{career_id}/clubs/{club_id}/seasons")
 def club_seasons(career_id: int, club_id: int, db: Session = Depends(get_db)):
     """A club's season-by-season record: league finish, squad numbers, leaders and silverware."""

@@ -20,7 +20,7 @@ export default {
         violet: v('violet'),
         tangerine: v('tangerine'),
         pink: v('pink'),
-        club: { 1: v('club-1'), 2: v('club-2'), 3: v('club-3'), ink: v('club-ink') },
+        club: { 1: v('club-1'), 2: v('club-2'), 3: v('club-3'), ink: v('club-ink'), text: v('club-text') },
         pos: { gk: v('pos-gk'), def: v('pos-def'), mid: v('pos-mid'), att: v('pos-att') },
       },
       fontFamily: {

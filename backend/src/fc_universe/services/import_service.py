@@ -26,6 +26,7 @@ from fc_universe.models import (
     Competition,
     PlayerSeasonStats,
     ClubSeasonStats,
+    PlayerMove,
     Transfer,
     TimelineEvent,
     Manager,
@@ -41,20 +42,21 @@ from fc_universe.services.competitions import (
 )
 from fc_universe.services.fixtures import FixturesMixin
 from fc_universe.services.nations import nation_for
+from fc_universe.services.roles import pack_roles
+from fc_universe.services.shortlist import record_changes
 
 logger = logging.getLogger(__name__)
 
 _import_lock = threading.Lock()
 
 # Raise when an import would now read a save differently, so synced careers are read again once.
-IMPORT_VERSION = 3
+IMPORT_VERSION = 4
 
 # Season 1 of every FC 26 career is 2025/26, of FC 27 2026/27 (season numbers in the save are 1-based).
 BASE_SEASON_YEAR = 2025
 # EA stores dates as days since the start of the Gregorian calendar.
 EA_EPOCH = date(1582, 10, 14)
 FREE_AGENTS_TEAM_ID = 111592
-NEW_PLAYER_ID_START = 280000  # above this, names come from the save rather than our lists
 GENERATED_PLAYER_ID_START = 400000  # regens and academy players (EA starts them at 460000)
 
 POSITION_CODE_MAP = {
@@ -103,6 +105,17 @@ def ea_date_year(days: int | None) -> int | None:
         return (EA_EPOCH + timedelta(days=int(days))).year
     except OverflowError:
         return None
+
+
+def ea_date(days: int | None) -> int | None:
+    """EA day number -> yyyymmdd."""
+    if not days or days <= 0:
+        return None
+    try:
+        d = EA_EPOCH + timedelta(days=int(days))
+    except OverflowError:
+        return None
+    return d.year * 10000 + d.month * 100 + d.day
 
 
 def ordinal(n: int) -> str:
@@ -223,7 +236,7 @@ class ImportService(CareerStatsMixin, FixturesMixin):
                 self.db.add(comp)
                 comps[game_id] = comp
             else:
-                comp.name, comp.type = name, c_type
+                comp.name, comp.type = comp.name if comp.is_renamed else name, c_type
             return comp
 
         for c_id, (c_name, c_type) in self.cup_competitions.items():
@@ -450,6 +463,10 @@ class ImportService(CareerStatsMixin, FixturesMixin):
         # 14. Ballon d'Or, Golden Boots and Players of the Season for finished seasons
         self._award_events()
 
+        # 15. Starred players: keep what changed since the last sync
+        career.game_date = self.game_date
+        record_changes(self.db, career)
+
         return career
 
     # ------------------------------------------------------------------ trophies
@@ -512,7 +529,7 @@ class ImportService(CareerStatsMixin, FixturesMixin):
     # ------------------------------------------------------------------ players
 
     def _import_players(self, raw, clubs, club_game_id_by_db_id, active_season, is_first_import, ledger=()):
-        from fc_universe.services.name_dictionary import NameDictionary
+        from fc_universe.services.name_dictionary import NameDictionary, known_ids
         from fc_universe.services.name_resolver import NameResolver
 
         career = self.career
@@ -524,7 +541,8 @@ class ImportService(CareerStatsMixin, FixturesMixin):
 
         dc_names = {r.get("FuiB"): r.get("vIys") for r in raw.get("bneD", []) if r.get("FuiB") is not None and r.get("vIys")}
         edited = {r.get("ykFq"): r for r in raw.get("nQVU", []) if r.get("ykFq") is not None}  # editedplayernames
-        dictionary = NameDictionary(raw_players, name_resolver.master_players)
+        dictionary = NameDictionary(raw_players, name_resolver.master_players,
+                                    known_ids(self.edition.key))
 
         # National teams (teamnationlinks) so club links win over national-team links
         national_team_ids = {r.get("mCXg") for r in raw.get("CxJp", []) if r.get("mCXg") is not None}
@@ -540,7 +558,8 @@ class ImportService(CareerStatsMixin, FixturesMixin):
             if current is None or (current.get("mCXg") in national_team_ids and c_id not in national_team_ids):
                 self.player_links[p_id] = link
 
-        loans = {r.get("ykFq") for r in raw.get("ZrAO", []) if r.get("ykFq") is not None}  # playerloans
+        loans = {r.get("ykFq"): r.get("GlCc") for r in raw.get("ZrAO", [])}  # playerloans: teamidloanedfrom
+        previous_teams = {r.get("ykFq"): r.get("wDHM") for r in raw.get("rIsB", [])}  # previousteam
         # Agreed fees from pre-signed contracts (career_presignedcontract): (player, buying team) -> fee
         agreed_fees = {
             (r.get("ykFq"), r.get("mCXg")): r.get("bmPU")  # playerid, teamid, offeredfee
@@ -552,6 +571,7 @@ class ImportService(CareerStatsMixin, FixturesMixin):
         players = {p.game_id: p for p in self.db.query(Player).filter(Player.career_id == career.id)}
         user_club = clubs.get(career.team_id)
         pending_transfers = []
+        ended_spells = []
         new_players = []
         renamed = {}  # player id -> (old name, new name)
 
@@ -561,15 +581,9 @@ class ImportService(CareerStatsMixin, FixturesMixin):
                 continue
             existing = players.get(game_id)
 
-            # Real players keep a name once found; generated players and renamed ones are
-            # re-read every sync (their names only live in this save).
-            name_str = existing.known_name if existing else None
-            edit = edited.get(game_id)
-            if (edit or game_id >= NEW_PLAYER_ID_START or not name_str
-                    or name_str.startswith(("Player #", "Youth Player #"))):
-                name_str = name_resolver.resolve_player(
-                    game_id, p.get("tHlO"), p.get("QCfa"), p.get("HDYx"), dc_names, edit, dictionary,
-                ) or (f"Youth Player #{game_id}" if game_id >= GENERATED_PLAYER_ID_START else f"Player #{game_id}")
+            # Read again on every sync, so a name misread by an older version corrects itself
+            name_str = name_resolver.resolve_player(
+                game_id, p.get("tHlO"), p.get("QCfa"), p.get("HDYx"), dc_names, edited.get(game_id), dictionary)
 
             link = self.player_links.get(game_id)
             club = clubs.get(link.get("mCXg")) if link else None
@@ -589,6 +603,15 @@ class ImportService(CareerStatsMixin, FixturesMixin):
                     t_type = "buy"
                 pending_transfers.append((game_id, existing.current_club_id, club_db_id, t_type,
                                           agreed_fees.get((game_id, new_gid)) or ledger_fees.get(game_id)))
+
+            joined_on = ea_date(p.get("vTpl"))  # playerjointeamdate
+            previous_club = clubs.get(previous_teams.get(game_id))
+            parent_club = clubs.get(loans.get(game_id))
+            if existing and existing.joined_on and joined_on and existing.joined_on != joined_on:
+                ended_spells.append(dict(
+                    career_id=career.id, player_id=existing.id, from_club_id=existing.previous_club_id,
+                    to_club_id=existing.loan_from_id or existing.current_club_id,
+                    joined_on=existing.joined_on, left_on=joined_on))
 
             primary_pos = POSITION_CODE_MAP.get(p.get("wZQU"))
             secondary = [POSITION_CODE_MAP.get(p.get(col)) for col in ("NgVS", "OblE")]
@@ -620,6 +643,10 @@ class ImportService(CareerStatsMixin, FixturesMixin):
                 jersey_number=link.get("JFiY") if link else None,
                 current_club_id=club_db_id,
                 is_retired=False,
+                roles=pack_roles(p),
+                joined_on=joined_on,
+                previous_club_id=previous_club.id if previous_club else None,
+                loan_from_id=parent_club.id if parent_club else None,
                 **{attr: p.get(code) for attr, code in PLAYER_ATTRIBUTES.items()},
             )
             if existing:
@@ -637,6 +664,14 @@ class ImportService(CareerStatsMixin, FixturesMixin):
             for player in self.db.query(Player).filter(
                     Player.career_id == career.id, Player.id > max((p.id for p in players.values()), default=0)):
                 players[player.game_id] = player
+
+        # The save forgets a spell once the next one starts, so finished ones are kept here
+        if ended_spells:
+            on_file = {(m.player_id, m.joined_on, m.to_club_id) for m in self.db.query(PlayerMove).filter(
+                PlayerMove.career_id == career.id)}
+            for spell in ended_spells:
+                if (spell["player_id"], spell["joined_on"], spell["to_club_id"]) not in on_file:
+                    self.db.add(PlayerMove(**spell))
 
         # Stories written under a player's old (misread) name get the corrected one
         if renamed:

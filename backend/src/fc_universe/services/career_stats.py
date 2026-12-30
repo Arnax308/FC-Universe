@@ -25,7 +25,7 @@ from fc_universe.parser.managers import (
     STAT_ASSISTS, STAT_CLEAN_SHEETS, STAT_GOALS, STAT_RATING, STAT_REDS, STAT_YELLOWS,
 )
 from fc_universe.services.competitions import (
-    ASSET_COMPETITIONS, INTERNATIONAL, SYNTHETIC_BASE, latest_edition, stale_holder,
+    ASSET_COMPETITIONS, INTERNATIONAL, SYNTHETIC_BASE, latest_edition, stale_holder, UNPLAYED_HOLDERS,
 )
 
 logger = logging.getLogger(__name__)
@@ -253,7 +253,9 @@ class CareerStatsMixin:
             self.db.add(comp)
             self.db.flush()
             self.comps[game_id] = comp
-        comp.name, comp.type = name, c_type
+        if not comp.is_renamed:
+            comp.name = name
+        comp.type = c_type
         return comp
 
     def _import_champions(self, raw: dict) -> None:
@@ -312,8 +314,12 @@ class CareerStatsMixin:
                     continue  # EA's holding pen for unattached clubs, not a real league
             elif asset in ASSET_COMPETITIONS:
                 comp = asset_comp.get(asset) or self._synthetic_comp(asset, *ASSET_COMPETITIONS[asset])
+            elif champ_gid == UNPLAYED_HOLDERS.get(asset):
+                continue  # still the holder every new career starts with: nobody plays for it
             else:
-                continue
+                # Smaller cups and anything a mod adds: the save has no name for it, only a number
+                # and a winner. The user can name it, and that name is kept.
+                comp = self._synthetic_comp(asset, f"Competition {asset}", "cup")
             self.trophy(comp, club, club_season, is_user_club=champ_gid in self.managed_team_game_ids)
 
     # ------------------------------------------------------------------ transfers

@@ -5,12 +5,13 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from fc_universe.api.common import club_brief, resolve_trophy_icon, season_label, user_club
+from fc_universe.api.common import can_rename, club_brief, resolve_trophy_icon, season_label, user_club
 from fc_universe.database import get_db
 from fc_universe.models import (
     Career, Club, Competition, CompetitionFixture, CompetitionTableRow, Season, TimelineEvent,
 )
 from fc_universe.services.fixtures import EUROPE, campaign_verdict, club_campaigns, winner
+from fc_universe.services.honours import forget
 
 router = APIRouter(tags=["fixtures"])
 
@@ -156,3 +157,22 @@ def club_fixtures(career_id: int, club_id: int, season: int | None = None, db: S
         "fixtures": [fixture_dict(m, clubs, competition=names[m.competition_id].name) for m in matches],
         "europe": europe, "europe_totals": dict(totals),
     }
+
+
+@router.post("/careers/{career_id}/competitions/{competition_id}/rename")
+def rename_competition(career_id: int, competition_id: int, name: str, db: Session = Depends(get_db)):
+    """Name a competition the save has no name for. Later syncs keep it."""
+    comp = db.query(Competition).filter(Competition.career_id == career_id, Competition.id == competition_id).first()
+    if not comp:
+        raise HTTPException(status_code=404, detail="Competition not found")
+    name = " ".join(name.split())[:80]
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the competition a name")
+    if not can_rename(comp):
+        raise HTTPException(status_code=409, detail=f"{comp.name} already has its own name")
+    for e in db.query(TimelineEvent).filter(TimelineEvent.related_competition_id == comp.id):
+        e.description = e.description.replace(comp.name, name)
+    comp.name, comp.is_renamed = name, True
+    db.commit()
+    forget(career_id)
+    return {"success": True, "data": {"id": comp.id, "name": comp.name}}

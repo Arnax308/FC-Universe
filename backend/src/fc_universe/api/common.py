@@ -39,32 +39,26 @@ def user_club(db: Session, career: Career | None) -> Club | None:
     return db.query(Club).filter(Club.career_id == career.id, Club.game_id == career.team_id).first()
 
 
-def resolve_trophy_icon(name: str) -> str:
-    """Pick the best available trophy PNG (served from data/image_cache/trophies)."""
-    dl = (name or "").lower()
-    rules = [
-        (("champions league", "ucl"), "ucl"),
-        (("europa league",), "uel"),
-        (("conference",), "uecl"),
-        (("premier league",), "pl"),
-        (("2. bundesliga",), "bundesliga"),
-        (("bundesliga",), "bundesliga"),
-        (("serie a", "scudetto"), "seria_a"),
-        (("la liga", "laliga", "primera divis"), "la_liga"),
-        (("copa del rey", "supercopa"), "copa_del_rey"),
-        (("coppa italia",), "coppa_italia"),
-        (("dfb", "pokal"), "dfb_pokal"),
-        (("efl", "carabao", "league cup"), "carabao"),
-        (("ligue 1",), "ligue_1"),
-        (("coupe de france",), "coupe_de_france"),
-        (("ballon", "player of the year", "best player", "player of the season", "golden boot",
-          "golden glove", "playmaker"), "balondor"),
-        (("fa cup", "community shield"), "fa"),
-    ]
-    for keys, icon in rules:
-        if any(k in dl for k in keys):
-            return f"/api/images/trophy/{icon}"
-    return "/api/images/trophy/fa"
+def resolve_trophy_icon(name: str) -> str | None:
+    """The trophy's PNG (served from data/image_cache/trophies), or None for the plain cup icon."""
+    from fc_universe.services.trophies import GAME_LEAGUES, fold, trophy_title
+
+    title = GAME_LEAGUES.get(fold(name)) or trophy_title(name or "")
+    icon = TROPHY_ICONS.get(title)
+    if not icon and any(k in title.lower() for k in (
+            "ballon", "player of the year", "best player", "player of the season", "golden boot", "golden glove",
+            "golden ball", "golden boy", "playmaker", "footballer of the year", "fifa men", "fifa women's player")):
+        icon = "balondor"
+    return f"/api/images/trophy/{icon}" if icon else None
+
+
+TROPHY_ICONS = {
+    "UEFA Champions League": "ucl", "UEFA Women's Champions League": "ucl", "UEFA Europa League": "uel",
+    "UEFA Conference League": "uecl", "Premier League": "pl", "Bundesliga": "bundesliga", "2. Bundesliga": "bundesliga",
+    "Serie A": "seria_a", "La Liga": "la_liga", "Copa del Rey": "copa_del_rey", "Supercopa de España": "copa_del_rey",
+    "Coppa Italia": "coppa_italia", "DFB-Pokal": "dfb_pokal", "EFL Cup": "carabao", "Ligue 1": "ligue_1",
+    "Coupe de France": "coupe_de_france", "FA Cup": "fa", "FA Community Shield": "fa",
+}
 
 
 def classify_competition(comp: Competition | None) -> str:
@@ -110,4 +104,11 @@ def trophy_dict(event, year, comp, club) -> dict:
         "category": classify_competition(comp),
         "club": club_brief(club),
         "description": event.description,
+        "competition_id": comp.id if comp else None,
+        "can_rename": can_rename(comp),
     }
+
+
+def can_rename(comp: Competition | None) -> bool:
+    """Competitions the save has no name for (small cups, mods) can be named by the user."""
+    return bool(comp) and (bool(comp.is_renamed) or comp.name.startswith("Competition "))

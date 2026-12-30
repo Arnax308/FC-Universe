@@ -3,17 +3,21 @@
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from fc_universe.api.common import (
-    club_brief, current_season_year, resolve_trophy_icon, trophy_dict, trophy_rows, user_club,
+    can_rename, club_brief, current_season_year, resolve_trophy_icon, season_label, user_club,
 )
 from fc_universe.database import get_db
-from fc_universe.api.stats import player_awards
 from fc_universe.models import (
-    Award, Career, Club, Player, PlayerCompetitionStats, PlayerSeasonStats, Season, TimelineEvent, Transfer,
+    Award, Career, Club, Competition, Player, PlayerCompetitionStats, PlayerSeasonStats, Season, ShortlistEntry, TimelineEvent,
 )
+from fc_universe.parser.editions import edition_for
 from fc_universe.schemas.player import PlayerOut
+from fc_universe.services.honours import ClubFinder, Honour, career_honours, real_honours, tally
+from fc_universe.services.moves import career_path
+from fc_universe.services.roles import unpack_roles
+from fc_universe.services.search import club_rows
 
 router = APIRouter(tags=["players"])
 
@@ -158,6 +162,36 @@ def calculate_conversion_plans(player, current_year: int):
     return plans
 
 
+def cabinets(db: Session, won: list[Honour], finder: ClubFinder) -> list[dict]:
+    """One trophy cabinet per club and national team, plus the player's own awards."""
+    comps = {c.id: c for c in db.query(Competition).filter(
+        Competition.id.in_({h.competition_id for h in won if h.competition_id}))}
+    shelves = defaultdict(list)
+    for h in won:
+        own = h.kind == "individual"
+        shelves[(own, None if own else h.club_id or h.team)].append(h)
+    out = []
+    for (own, team), honours in shelves.items():
+        club = finder.by_id.get(team) if not own else None
+        titles = defaultdict(list)
+        for h in sorted(honours, key=lambda h: h.order):
+            titles[h.title].append(h)
+        order = {t["title"]: i for i, t in enumerate(tally(honours))}
+        out.append({
+            "kind": honours[0].kind, "club": club_brief(club),
+            "name": "Individual awards" if own else club.name if club else team,
+            "total": len(honours), "latest": max(h.order for h in honours),
+            "trophies": [
+                {"name": title, "icon": resolve_trophy_icon(title), "count": len(hs),
+                 "seasons": [{"label": h.season, "real": h.real} for h in hs],
+                 "competition_id": hs[0].competition_id, "can_rename": can_rename(comps.get(hs[0].competition_id))}
+                for title, hs in sorted(titles.items(), key=lambda kv: order[kv[0]])
+            ],
+        })
+    kinds = {"club": 0, "international": 1, "individual": 2}
+    return sorted(out, key=lambda c: (kinds[c["kind"]], -c["latest"], c["name"] or ""))
+
+
 @router.get("/careers/{career_id}/players/{player_id}/profile")
 def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get_db)):
     """Complete profile for a player: stats by season, transfers, awards, trophies, timeline."""
@@ -211,41 +245,9 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
         k: sum(s[k] or 0 for s in stats) for k in ("appearances", "goals", "assists", "clean_sheets")
     }
 
-    FromClub, ToClub = aliased(Club), aliased(Club)
-    transfer_rows = (
-        db.query(Transfer, Season.year, FromClub, ToClub)
-        .outerjoin(Season, Season.id == Transfer.season_id)
-        .outerjoin(FromClub, FromClub.id == Transfer.from_club_id)
-        .outerjoin(ToClub, ToClub.id == Transfer.to_club_id)
-        .filter(Transfer.player_id == player_id)
-        .order_by(Season.year.desc(), Transfer.id.desc())
-        .all()
-    )
-    transfers = [
-        {
-            "season_year": t_year,
-            "from_club_name": f.name if f else "Free Agent",
-            "to_club_name": to.name if to else "Free Agent",
-            "from_club": club_brief(f),
-            "to_club": club_brief(to),
-            "fee": t.fee or 0.0,
-            "type": t.type or "transfer",
-        }
-        for t, t_year, f, to in transfer_rows
-    ]
-
-    award_rows = (
-        db.query(Award, Season.year)
-        .outerjoin(Season, Season.id == Award.season_id)
-        .filter(Award.player_id == player_id)
-        .order_by(Season.year.desc())
-        .all()
-    )
-    awards = [{"season_year": a_year, "name": a.name, "icon": resolve_trophy_icon(a.name)} for a, a_year in award_rows]
-    awards += [
-        {"season_year": a["season_year"], "name": a["name"], "icon": a["icon"], "competition": a["competition"]}
-        for a in player_awards(db, career_id, player_id)
-    ]
+    career = db.get(Career, career_id)
+    finder = ClubFinder(club_rows(db, career_id))
+    transfers = career_path(db, career, player, finder)
 
     timeline_rows = (
         db.query(TimelineEvent, Season.year)
@@ -259,24 +261,13 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
         for e, t_year in timeline_rows
     ]
 
-    # Team trophies count only for seasons the player was at the club (or in the national squad).
-    # A title is often first seen in the next pre-season, before any row exists for its season,
-    # so this season's squad also vouches for last season when nothing else is on file for it.
-    tenure = set()
-    years_seen = {s_year for _, s_year, _ in stats_rows}
-    for row, s_year, _ in stats_rows:
-        for cid in (row.club_id, row.national_team_id):
-            if cid:
-                tenure.add((cid, s_year))
-                if s_year == year and s_year - 1 not in years_seen:
-                    tenure.add((cid, s_year - 1))
-    if club:
-        tenure.add((club.id, year))
-    trophies = [
-        trophy_dict(e, t_year, comp, t_club)
-        for e, t_year, comp, t_club in trophy_rows(db, career_id, list({c for c, _ in tenure}))
-        if (e.related_club_id, t_year) in tenure
+    won = list(career_honours(db, career).players.get(player.id, []))
+    won += [
+        Honour(a.name, season_label(a_year) or "", (a_year or 0) + 0.5, None, None, "individual", False)
+        for a, a_year in db.query(Award, Season.year).outerjoin(Season, Season.id == Award.season_id).filter(
+            Award.player_id == player_id)
     ]
+    won += real_honours(player, edition_for(career.game_version).base_year, finder)
     current_nation = next((nations.get(row.national_team_id) for row, s_year, _ in stats_rows
                            if s_year == year and row.national_team_id), None)
 
@@ -287,8 +278,12 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
         "career_totals": career_totals,
         "national_team": club_brief(current_nation),
         "transfers": transfers,
-        "awards": awards,
-        "trophies": trophies,
+        "roles": unpack_roles(player.roles),
+        "shortlisted": db.query(ShortlistEntry.id).filter(
+            ShortlistEntry.career_id == career_id, ShortlistEntry.player_id == player.id, ShortlistEntry.is_active,
+        ).first() is not None,
+        "cabinets": cabinets(db, won, finder),
+        "highlights": [t | {"icon": resolve_trophy_icon(t["title"])} for t in tally(won, 5)],
         "timeline": timeline,
         "conversion_plans": calculate_conversion_plans(player, year),
     }

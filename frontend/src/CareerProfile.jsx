@@ -112,7 +112,7 @@ function Legacy({ data }) {
             <li key={`${t.club_game_id}-${i}`} className="relative md:w-80 md:shrink-0">
               <ThemeScope club={t.club} className="h-full">
                 <div className={`panel-club h-full p-4 ${t.is_current ? 'ring-4 ring-flood/50' : ''}`}>
-                  <div className="stripes absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+                  <div className="kit-trim absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
                   <div className="flex items-center gap-3">
                     <ClubCrest club={t.club} className="h-14 w-14" />
                     <div className="min-w-0">
