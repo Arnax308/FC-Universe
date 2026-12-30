@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { clubVars } from '../lib/theme'
 import { playerName } from '../lib/format'
+import Emblem from './Emblem'
 import { ClubCrest, PlayerFace } from './media'
 import { Flag, Icon, PositionChip, RatingBadge } from './ui'
 
@@ -9,6 +10,17 @@ export function ThemeScope({ club, className = '', children }) {
   return (
     <div className={className} style={clubVars(club)}>
       {children}
+    </div>
+  )
+}
+
+/** Night sky in the club's colours, with its shirt hung on the left where the glass menu floats. */
+export function ClubBackdrop({ club }) {
+  return (
+    <div aria-hidden="true" className="club-wash pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-night">
+      <div className="stripes absolute inset-y-0 left-0 hidden w-[17rem] lg:block" />
+      <div className="absolute inset-y-0 left-0 hidden w-[17rem] bg-[linear-gradient(90deg,rgb(var(--night)/var(--shade,.15)),rgb(var(--night)/calc(var(--shade,.15)+.3)))] lg:block" />
+      <Emblem club={club} className="absolute bottom-24 left-6 hidden h-[17rem] w-[13rem] text-white/60 lg:block" />
     </div>
   )
 }
@@ -23,7 +35,7 @@ export function Ticker({ items }) {
     </span>
   ))
   return (
-    <div className="relative flex h-8 items-center overflow-hidden border-y border-flood/40 bg-black/60" aria-label="Latest headlines">
+    <div className="relative flex h-9 items-center overflow-hidden rounded-xl bg-black/55" aria-label="Latest headlines">
       <div className="z-10 flex h-full shrink-0 items-center bg-derby px-3 font-head text-sm font-black uppercase italic">
         Latest
       </div>
@@ -54,7 +66,18 @@ export function LowerThird({ title, subtitle, className = '' }) {
 }
 
 /** Faint pitch markings for hero backgrounds. */
-export function PitchLines({ className = '' }) {
+export function PitchLines({ className = '', upright = false }) {
+  if (upright) {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 250 300" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}>
+        <g fill="none" stroke="rgb(255 255 255 / .55)" strokeWidth="1.6">
+          <rect x="9" y="9" width="232" height="282" />
+          <path d="M9 150H241M62 9V52H188V9M96 9V25H154V9M62 291V248H188V291M96 291V275H154V291M101 52A28 28 0 0 0 149 52M101 248A28 28 0 0 1 149 248" />
+          <circle cx="125" cy="150" r="32" />
+        </g>
+      </svg>
+    )
+  }
   return (
     <svg aria-hidden="true" viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}>
       <g fill="none" stroke="rgb(255 255 255 / .14)" strokeWidth="2">

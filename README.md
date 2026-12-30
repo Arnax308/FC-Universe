@@ -15,6 +15,13 @@ Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js
   [`fbchunks.py`](backend/src/fc_universe/parser/fbchunks.py) is a Python port of it, and
   `reference_parser.js` is a copy of the original. ISC licence, below.
 
+**Club emblems** on the club, fixtures and scouting pages:
+
+- The lions, leopard, griffin and eagle are heraldic figures from the "Meuble héraldique" series on
+  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Meuble_héraldique_Lion.svg) (public domain).
+- All the others are by the artists of [game-icons.net](https://game-icons.net)
+  ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), recoloured white.
+
 **Data:**
 
 - Player names: [EA SPORTS FC ratings](https://www.ea.com/games/ea-sports-fc/ratings), the public

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiGet, qs, unwrap, useApi } from './lib/api'
-import { ThemeScope, Ticker } from './components/broadcast'
+import { ClubBackdrop, ThemeScope, Ticker } from './components/broadcast'
+import LiquidGlass from './components/LiquidGlass'
 import { ClubCrest } from './components/media'
 import { Icon, Loader } from './components/ui'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -18,6 +19,35 @@ const NAV = [
   { to: '/transfers', label: 'Transfers', icon: 'swap_horiz' },
   { to: '/timeline', label: 'Timeline', icon: 'history' },
 ]
+
+/** The menu's links, with a drop of glass that slides to the page you're on. */
+function Menu({ upright, className, linkClass, children }) {
+  const { pathname } = useLocation()
+  const nav = useRef(null)
+  const [drop, setDrop] = useState(null)
+  useEffect(() => {
+    const place = () => {
+      const link = nav.current?.querySelector('[aria-current="page"]')
+      setDrop(link ? { width: link.offsetWidth, height: link.offsetHeight, transform: `translate(${link.offsetLeft}px, ${link.offsetTop}px)` } : null)
+      return link
+    }
+    const link = place()
+    if (!upright && link) nav.current.scrollTo({ left: link.offsetLeft - (nav.current.clientWidth - link.offsetWidth) / 2, behavior: 'smooth' })
+    const watch = new ResizeObserver(place) // labels change width when their font arrives
+    watch.observe(nav.current)
+    return () => watch.disconnect()
+  }, [pathname, upright])
+  return (
+    <nav ref={nav} aria-label="Main" className={`relative flex ${className}`}>
+      {drop && <span aria-hidden="true" className="glass-drop absolute left-0 top-0 rounded-[1.15rem]" style={drop} />}
+      {NAV.map((n) => (
+        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `relative rounded-[1.15rem] font-head uppercase transition-colors duration-300 ${linkClass} ${isActive ? 'text-club-ink' : 'text-chalk hover:bg-white/10'}`}>
+          {children(n)}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
 
 function readStoredCareerId() {
   try {
@@ -38,7 +68,7 @@ function storeCareerId(id) {
 function Scoreboard({ career, summary }) {
   const rec = summary?.record
   return (
-    <div className="flex min-w-0 items-stretch overflow-hidden rounded-lg ring-1 ring-white/15">
+    <div className="flex min-w-0 items-stretch overflow-hidden rounded-xl">
       <div className="flex items-center gap-2 bg-club-1 px-3 text-club-ink">
         <ClubCrest club={career.team} gameId={career.team_id} name={career.team_name} className="h-7 w-7" />
         <span className="hidden truncate font-head text-lg font-black uppercase italic sm:inline">{career.team_name}</span>
@@ -80,16 +110,17 @@ function CareerSwitcher({ careers, career, onSelect }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-lg bg-night-700 px-3 py-2 font-head text-sm font-bold uppercase ring-1 ring-white/10 hover:bg-night-600"
+        className="flex min-h-10 items-center gap-2 rounded-xl px-3 font-head text-sm font-bold uppercase hover:bg-white/10"
       >
         <Icon name="swap_vert" className="text-lg text-flood" />
         <span className="hidden sm:inline">Switch</span>
       </button>
       {open && (
-        <ul role="listbox" aria-label="Choose career" className="absolute right-0 z-50 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-xl border-2 border-flood bg-night-800 shadow-2xl">
-          <li className="hazard h-2" aria-hidden="true" />
+        <div className="absolute right-0 z-50 mt-5 w-72 [--glass-tint:.72]">
+        <LiquidGlass radius={24} blur={14} />
+        <ul role="listbox" aria-label="Choose career" className="relative max-h-[70vh] overflow-y-auto rounded-3xl py-2">
           {byGame(careers).flatMap(([game, list]) => [
-            <li key={game} role="presentation" className="label bg-black/40 px-4 py-1.5 text-flood">{game}</li>,
+            <li key={game} role="presentation" className="label px-4 py-1.5 text-flood">{game}</li>,
             ...list.map((c) => (
             <li key={c.id} role="option" aria-selected={c.id === career?.id}>
               <button
@@ -111,6 +142,7 @@ function CareerSwitcher({ careers, career, onSelect }) {
             )),
           ])}
         </ul>
+        </div>
       )}
     </div>
   )
@@ -161,68 +193,54 @@ export default function Layout() {
   const tickerItems = (headlines.data || []).map((e) => e.description)
 
   return (
-    <ThemeScope club={career?.team} className="club-wash min-h-screen">
+    <ThemeScope club={career?.team} className="relative isolate min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-flood focus:px-4 focus:py-2 focus:text-night">Skip to content</a>
 
-      {/* Left rail */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 bg-night-800/95 lg:flex">
-        <div className="kit-trim h-2 shrink-0" aria-hidden="true" />
-        <NavLink to="/" className="flex items-center gap-3 px-5 py-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-chalk text-night shadow-[0_0_0_4px_rgb(var(--club-1))]">
+      <ClubBackdrop club={career?.team} />
+
+      <aside className="fixed bottom-3 left-3 top-3 z-30 hidden w-60 flex-col lg:flex">
+        <LiquidGlass radius={32} />
+        <NavLink to="/" className="relative flex items-center gap-3 px-5 pb-4 pt-5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-chalk text-night">
             <Icon name="sports_soccer" fill className="text-3xl" />
           </span>
-          <span className="font-display text-2xl uppercase leading-none">FC<br /><span className="text-club-text">Universe</span></span>
+          <span className="font-display text-2xl uppercase leading-none">FC<br />Universe</span>
         </NavLink>
 
-        <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3">
-          {NAV.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                `group relative flex items-center gap-3 overflow-hidden rounded-lg px-4 py-3 font-head text-lg font-extrabold uppercase italic transition ${
-                  isActive ? 'bg-club-1 text-club-ink shadow-lg' : 'text-chalk-dim hover:bg-white/5 hover:text-chalk'
-                }`
-              }
-            >
-              <Icon name={n.icon} className="text-2xl" />
-              {n.label}
-            </NavLink>
-          ))}
-        </nav>
+        <Menu upright className="min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 scrollbar-none" linkClass="flex items-center gap-3 px-4 py-2.5 text-lg font-extrabold italic">
+          {(n) => <><Icon name={n.icon} className="text-2xl" />{n.label}</>}
+        </Menu>
 
         {career && (
-          <div className="m-3 overflow-hidden rounded-xl border border-white/10">
-            <div className="stripes h-16 opacity-90" aria-hidden="true" />
-            <div className="-mt-8 flex flex-col items-center bg-night-800 px-4 pb-4">
-              <ClubCrest club={career.team} gameId={career.team_id} name={career.team_name} className="-mt-2 h-16 w-16" />
-              <div className="mt-2 text-center font-head text-xl font-black uppercase italic leading-tight">{career.team_name}</div>
-              <div className="label mt-1 text-center">Gaffer · {career.manager_name}</div>
-            </div>
-          </div>
+          <NavLink to={career.team ? `/clubs/${career.team.id}` : '/clubs'} className="relative m-3 flex items-center gap-3 rounded-[1.4rem] bg-night/55 p-3 transition hover:bg-night/75">
+            <ClubCrest club={career.team} gameId={career.team_id} name="" className="h-12 w-12 shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate font-head text-lg font-black uppercase italic leading-tight">{career.team_name}</span>
+              <span className="block truncate text-sm text-chalk-dim">{career.manager_name}</span>
+            </span>
+          </NavLink>
         )}
       </aside>
 
-      <div className="lg:pl-64">
-        {/* Top bar */}
-        <header className="sticky top-0 z-20 border-b border-white/10 bg-night/90 backdrop-blur">
-          <div className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
-            <NavLink to="/" className="flex items-center gap-2 lg:hidden" aria-label="FC Universe home">
-              <Icon name="sports_soccer" fill className="text-3xl text-club-text" />
+      <div className="relative lg:pl-[15.75rem]">
+        <header className="sticky top-3 z-20 mx-3 mt-3">
+          <LiquidGlass radius={22} blur={7} />
+          <div className="relative flex items-center gap-3 p-2">
+            <NavLink to="/" className="ml-1 flex items-center gap-2 lg:hidden" aria-label="FC Universe home">
+              <Icon name="sports_soccer" fill className="text-3xl" />
             </NavLink>
-            {career ? <Scoreboard career={career} summary={summary.data} /> : <span className="font-head text-xl font-black uppercase italic">No universe yet</span>}
+            {career ? <Scoreboard career={career} summary={summary.data} /> : <span className="px-2 font-head text-xl font-black uppercase italic">No universe yet</span>}
+            <div className="hidden min-w-0 flex-1 md:block"><Ticker items={tickerItems} /></div>
             <div className="ml-auto flex items-center gap-2">
               {importing && (
-                <span className="hidden items-center gap-2 rounded-lg bg-flood px-3 py-2 font-head text-sm font-black uppercase text-night md:flex" role="status">
+                <span className="hidden items-center gap-2 rounded-xl bg-flood px-3 py-2 font-head text-sm font-black uppercase text-night md:flex" role="status">
                   <Icon name="sync" className="animate-spin text-lg" /> {importing}
                 </span>
               )}
               {careers?.some((c) => c.is_tracked) && <CareerSwitcher careers={careers.filter((c) => c.is_tracked)} career={career} onSelect={selectCareer} />}
             </div>
           </div>
-          {importing && <div className="h-1 overflow-hidden bg-night-700"><div className="h-full w-1/3 animate-sweep bg-flood" /></div>}
-          <Ticker items={tickerItems} />
+          {importing && <div className="relative mx-5 h-1 overflow-hidden rounded-full bg-night-700"><div className="h-full w-1/3 animate-sweep bg-flood" /></div>}
         </header>
 
         <main id="main" className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
@@ -234,20 +252,13 @@ export default function Layout() {
         </main>
       </div>
 
-      {/* Mobile bottom tab bar */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t-2 border-club-1 bg-night-800/95 backdrop-blur lg:hidden">
-        {NAV.map((n) => (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.end}
-            className={({ isActive }) => `flex min-w-[3.4rem] flex-1 flex-col items-center gap-0.5 py-2 font-head text-[0.6rem] font-bold uppercase ${isActive ? 'bg-club-1 text-club-ink' : 'text-chalk-dim'}`}
-          >
-            <Icon name={n.icon} className="text-2xl" />
-            {n.label}
-          </NavLink>
-        ))}
-      </nav>
+      {/* Phones: the same menu as a bar floating over the page */}
+      <div className="fixed inset-x-3 bottom-3 z-30 lg:hidden">
+        <LiquidGlass radius={28} blur={6} />
+        <Menu className="gap-0.5 overflow-x-auto p-1.5 scrollbar-none" linkClass="flex min-w-[4.1rem] flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs font-bold">
+          {(n) => <><Icon name={n.icon} className="text-2xl" />{n.label}</>}
+        </Menu>
+      </div>
     </ThemeScope>
   )
 }

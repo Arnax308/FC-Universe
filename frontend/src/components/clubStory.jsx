@@ -1,14 +1,27 @@
 import { Link } from 'react-router-dom'
-import { formatFee, ordinal } from '../lib/format'
-import { ThemeScope } from './broadcast'
-import { MatchRow } from './matches'
-import { ClubCrest, PlayerFace } from './media'
+import { formatFee, ordinal, surname } from '../lib/format'
+import KitShirt from './KitShirt'
+import { ClubHalf, MatchRow } from './matches'
+import { PlayerFace } from './media'
 import { SectionBanner } from './ui'
 
 const RECORDS = [
   ['goals', 'Most goals'], ['assists', 'Most assists'], ['appearances', 'Most appearances'], ['clean_sheets', 'Most clean sheets'],
   ['trophies', 'Most trophies won here'], ['signing', 'Record signing'], ['sale', 'Record sale'],
 ]
+
+/** The best player at the club, as the back of the shirt they wear. */
+export function StarPlayer({ club }) {
+  if (!club.top_player_id) return null
+  return (
+    <Link to={`/players/${club.top_player_id}`} className="group relative flex flex-col items-center overflow-hidden rounded-2xl bg-night-800 px-4 pb-4 pt-5">
+      <span aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(70%_60%_at_50%_38%,rgb(var(--club-1)/.75),transparent)]" />
+      <KitShirt club={club} name={surname(club.top_player_name)} number={club.top_player_number} className="relative h-64 w-64 drop-shadow-[0_18px_20px_rgb(0_0_0/.55)] transition duration-300 group-hover:-translate-y-1" />
+      <span className="relative mt-2 font-display text-3xl uppercase leading-none">{club.top_player_name}</span>
+      <span className="relative mt-1 text-chalk-dim">Best player at the club</span>
+    </Link>
+  )
+}
 
 /** Who leads the club's books over the seasons this career has on file. */
 export function RecordBook({ story }) {
@@ -43,22 +56,6 @@ export function RecordBook({ story }) {
   )
 }
 
-function Corner({ club, right, link }) {
-  const body = (
-    <div className={`relative flex h-full min-h-40 flex-col justify-end gap-2 p-4 sm:min-h-48 sm:p-6 ${right ? 'items-end text-right' : 'items-start'}`}>
-      <ClubCrest club={club} className="h-16 w-16 sm:h-24 sm:w-24" />
-      <span className="skew-plate max-w-full bg-club-1 px-3 py-1 text-club-ink"><span className="unskew block font-head text-base font-black uppercase italic leading-tight sm:text-2xl">{club.name}</span></span>
-    </div>
-  )
-  return (
-    <ThemeScope club={club} className="relative min-w-0 overflow-hidden">
-      <div className="stripes absolute inset-0" aria-hidden="true" />
-      <div className={`absolute inset-0 from-night/85 via-night/55 to-night/10 ${right ? 'bg-gradient-to-l' : 'bg-gradient-to-r'}`} aria-hidden="true" />
-      {link ? <Link to={`/clubs/${club.id}`} className="block h-full">{body}</Link> : body}
-    </ThemeScope>
-  )
-}
-
 const day = (iso) => new Date(`${iso}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** The club and its rival face to face. */
@@ -73,9 +70,9 @@ export function Rivalry({ club, rivalry: r }) {
     <section>
       <SectionBanner title="Rivalry" color="club" />
       <div className="panel overflow-hidden">
-        <div className="relative grid grid-cols-2">
-          <Corner club={club} />
-          <Corner club={r.rival} right link />
+        <div className="relative grid grid-cols-2 bg-chalk">
+          <ClubHalf club={club} />
+          <ClubHalf club={r.rival} right link />
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
             <span className="skew-plate bg-chalk px-4 py-2 text-night shadow-xl"><span className="unskew block font-display text-3xl leading-none">V</span></span>
           </div>
@@ -105,7 +102,7 @@ export function Rivalry({ club, rivalry: r }) {
         </table>
 
         {r.next && <p className="border-b border-white/5 px-4 py-3 text-center"><span className="text-chalk-dim">Next: </span><strong>{day(r.next.date)}</strong><span className="text-chalk-dim">, {r.next.competition}, {r.next.home.id === club.id ? 'at home' : 'away'}</span></p>}
-        {meetings.length > 0 && <ul aria-label="Latest meetings">{meetings.slice(0, 5).map((f) => <MatchRow key={f.id} f={f} clubId={club.id} competition />)}</ul>}
+        {meetings.length > 0 && <ul aria-label="Latest meetings" className="grid gap-1.5 bg-black/40 p-3">{meetings.slice(0, 5).map((f) => <MatchRow key={f.id} f={f} clubId={club.id} competition />)}</ul>}
       </div>
     </section>
   )

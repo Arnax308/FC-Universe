@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
 import { formatFee, formatMoney, ordinal, POSITION_GROUP, seasonLabel, surname } from './lib/format'
-import { LowerThird, PitchLines, PlayerRow, ThemeScope } from './components/broadcast'
-import { RecordBook, Rivalry } from './components/clubStory'
-import KitShirt from './components/KitShirt'
+import { ClubBackdrop, PitchLines, PlayerRow, ThemeScope } from './components/broadcast'
+import { RecordBook, Rivalry, StarPlayer } from './components/clubStory'
+import Emblem from './components/Emblem'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { MatchList } from './components/matches'
 import RenameTrophy from './components/RenameTrophy'
@@ -264,32 +264,25 @@ function Club({ club, careerId, onChanged }) {
 
   return (
     <ThemeScope club={club} className="isolate">
-      <div className="club-wash pointer-events-none fixed inset-0 -z-10 bg-night" aria-hidden="true" />
+      <ClubBackdrop club={club} />
       <Link to="/clubs" className="mb-4 inline-flex items-center gap-1 font-head font-bold uppercase text-chalk-dim hover:text-chalk">
         <Icon name="arrow_back" /> Clubs
       </Link>
 
-      <section className="relative mb-6 overflow-hidden rounded-3xl border-2 border-club-1">
+      {/* The club's shirt with its emblem on either side, like the beasts that hold up a coat of arms */}
+      <section className="relative mb-6 overflow-hidden rounded-3xl">
         <div className="stripes absolute inset-0" aria-hidden="true" />
-        <div className="absolute inset-0 bg-gradient-to-r from-night via-night/85 to-night/45" aria-hidden="true" />
-        <div className="relative flex flex-col gap-5 p-5 sm:p-8 md:flex-row md:items-center">
-          <ClubCrest club={club} className="h-28 w-28 sm:h-36 sm:w-36" />
-          <div className="min-w-0 flex-1">
-            <div className="mb-3 flex flex-wrap gap-2">
-              {club.league && <span className="chip bg-chalk text-night">{club.league}</span>}
-              {club.stadium_name && <span className="chip bg-black/60"><Icon name="stadium" className="text-base" /> {club.stadium_name}</span>}
-              {club.manager_name && <span className="chip bg-black/60"><Icon name="sports" className="text-base" /> {club.manager_name}</span>}
-              {club.is_user_club && <span className="chip bg-flood text-night">Your club</span>}
-              {club.league_position && <span className="chip bg-club-1 text-club-ink">{ordinal(club.league_position)} in league</span>}
-            </div>
-            <LowerThird title={club.name} />
-          </div>
-          <div className="absolute right-4 top-3 md:static md:shrink-0">
-            {club.top_player_id ? (
-              <Link to={`/players/${club.top_player_id}`} title={`${club.top_player_name}, the best player here`} className="block transition hover:-translate-y-1">
-                <KitShirt club={club} name={surname(club.top_player_name)} number={club.top_player_number} className="h-32 w-32 drop-shadow-[0_16px_20px_rgb(0_0_0/.55)] md:h-52 md:w-52" />
-              </Link>
-            ) : <KitShirt club={club} className="h-32 w-32 md:h-52 md:w-52" />}
+        <div className="absolute inset-0 bg-[radial-gradient(75%_130%_at_50%_50%,rgb(var(--night)/.75),rgb(var(--night)/calc(var(--shade,.15)+.12)))]" aria-hidden="true" />
+        <Emblem club={club} facing="right" className="absolute -left-[16%] top-1/2 h-[92%] w-1/2 -translate-y-1/2 text-white opacity-30 sm:-left-2 sm:w-[30%] sm:opacity-95" />
+        <Emblem club={club} facing="left" className="absolute -right-[16%] top-1/2 h-[92%] w-1/2 -translate-y-1/2 text-white opacity-30 sm:-right-2 sm:w-[30%] sm:opacity-95" />
+        <div className="relative mx-auto flex min-h-[22rem] max-w-xl flex-col items-center justify-center gap-4 px-4 py-8 text-center sm:max-w-[46%]">
+          <ClubCrest club={club} name="" className="h-32 w-32 sm:h-40 sm:w-40" />
+          <h1 className="text-balance font-display text-4xl font-normal not-italic leading-none [text-shadow:0_3px_14px_rgb(var(--night)/.8)] sm:text-5xl xl:text-6xl">{club.name}</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            {club.is_user_club && <span className="chip bg-flood text-night">Your club</span>}
+            {club.league && <span className="chip bg-chalk text-night">{club.league_position ? `${ordinal(club.league_position)} in ` : ''}{club.league}</span>}
+            {club.stadium_name && <span className="chip bg-night/80"><Icon name="stadium" className="text-base" /> {club.stadium_name}</span>}
+            {club.manager_name && <span className="chip bg-night/80"><Icon name="sports" className="text-base" /> {club.manager_name}</span>}
           </div>
         </div>
       </section>
@@ -327,6 +320,7 @@ function Club({ club, careerId, onChanged }) {
               ))}
             </dl>
             <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+              <div className="space-y-6">
               <Async state={squad} loadingLabel="Naming the XI">
                 {(list) => list.length ? (
                   <div>
@@ -335,9 +329,13 @@ function Club({ club, careerId, onChanged }) {
                   </div>
                 ) : <EmptyState icon="groups" title="No registered players" />}
               </Async>
-              <Async state={story} loadingLabel="Opening the record book">{(s) => <RecordBook story={s} />}</Async>
+              {story.data?.rivalry && <Rivalry club={club} rivalry={story.data.rivalry} />}
+              </div>
+              <div className="space-y-6">
+                <StarPlayer club={club} />
+                <Async state={story} loadingLabel="Opening the record book">{(s) => <RecordBook story={s} />}</Async>
+              </div>
             </div>
-            {story.data?.rivalry && <Rivalry club={club} rivalry={story.data.rivalry} />}
           </div>
         )}
 
