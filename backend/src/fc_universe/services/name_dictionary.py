@@ -3,7 +3,7 @@
 Generated players (regens, academy graduates) store their names as ids into EA's
 ``playernames`` table, which ships with the game and is not in the save. The table is
 alphabetical and changes every year: names are added and removed, so ids drift by hundreds and
-the older list we bundle (parser_repo/.../playernames.csv) can't be used as is.
+the older list we bundle (data/old_playernames.csv) can't be used as is.
 
 data/name_ids.json.gz holds the ids known for certain in each game: EA publishes first, last and
 common names of 25,000 players on its ratings pages, and saves hold the ids of the same players.
@@ -26,7 +26,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-OLD_NAMES = Path(__file__).resolve().parents[4] / "parser_repo" / "fc-cm-web-parser-main" / "public" / "playernames.csv"
+OLD_NAMES = DATA_DIR / "old_playernames.csv"
 EXACT_NAMES = DATA_DIR / "playernames_fc26.csv"
 KNOWN_IDS = DATA_DIR / "name_ids.json.gz"
 GENERATED_PLAYER_ID_START = 400000

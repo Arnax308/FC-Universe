@@ -1,8 +1,8 @@
 """FBCHUNKS binary parser for EA FC 26 and FC 27 Career Mode save files.
 
 The database reader is a Python port of fifa-career-save-parser by Sammy Griffiths (ISC licence,
-https://github.com/sammygriffiths/fifa-career-save-parser). range_lows.json comes from
-fc-cm-web-parser by Giorgio Acquati (https://github.com/GioAc96/fc-cm-web-parser). See README.md.
+https://github.com/sammygriffiths/fifa-career-save-parser). range_lows.json holds numbers from
+EA's own table description, fifa_ng_db-meta.xml. See README.md.
 
 It reads the Frostbite Chunks binary format used by EA's save system.
 
@@ -39,7 +39,7 @@ DB_HEADER = b"\x44\x42\x00\x08\x00\x00\x00\x00"
 # FBCHUNKS file magic
 FBCHUNKS_MAGIC = b"FBCHUNKS"
 # Load rangeLow offsets for integer fields
-# This is generated from the fifa_ng_db-meta.xml
+# This is generated from EA's fifa_ng_db-meta.xml
 try:
     with open(Path(__file__).parent / "range_lows.json", "r", encoding="utf-8") as _f:
         RANGE_LOWS = json.load(_f)

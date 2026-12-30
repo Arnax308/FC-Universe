@@ -42,7 +42,7 @@ class NameResolver:
             logger.error(f"Failed to load master_players.json: {e}")
 
     def _load_base_names(self):
-        csv_path = Path(__file__).parent.parent.parent.parent.parent / "parser_repo" / "fc-cm-web-parser-main" / "public" / "playernames.csv"
+        csv_path = Path(__file__).parent.parent / "data" / "old_playernames.csv"
         if not csv_path.exists():
             return
         try:
@@ -51,7 +51,7 @@ class NameResolver:
                 for row in reader:
                     self.base_name_map[int(row['nameid'])] = row['name']
         except Exception as e:
-            logger.error(f"Failed to load playernames.csv fallback: {e}")
+            logger.error(f"Failed to load old_playernames.csv fallback: {e}")
 
     def _load_cache(self):
         if not self.cache_path.exists():
@@ -158,7 +158,7 @@ class NameResolver:
         Strategy:
         - Real players (game_id < 280000): use name cache only. If not cached,
           return empty string and let the background scraper fill it in.
-        - Generated players (game_id >= 280000): use dc_names (bneD) + playernames.csv
+        - Generated players (game_id >= 280000): use dc_names (bneD) + old_playernames.csv
           to build composite first/last/common name.
         """
         # 1. Check master players dataset (single source of truth for real players)
@@ -178,7 +178,7 @@ class NameResolver:
                 return fetched_name
             return f"Player #{game_id}"
 
-        # 4. For generated/youth players (game_id >= 280000): use dc_names (bneD) + playernames.csv
+        # 4. For generated/youth players (game_id >= 280000): use dc_names (bneD) + old_playernames.csv
         if game_id >= 280000:
             first = dc_names.get(first_id) or self.base_name_map.get(first_id, "") if first_id else ""
             last = dc_names.get(last_id) or self.base_name_map.get(last_id, "") if last_id else ""

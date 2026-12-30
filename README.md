@@ -8,16 +8,12 @@ Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js
 
 ## Credits
 
-**The save file reader stands on other people's work:**
+**The save file reader stands on someone else's work:**
 
 - [fifa-career-save-parser](https://github.com/sammygriffiths/fifa-career-save-parser) by
   **Sammy Griffiths** worked out how the databases inside a career save are packed. The core of
   [`fbchunks.py`](backend/src/fc_universe/parser/fbchunks.py) is a Python port of it, and
   `reference_parser.js` is a copy of the original. ISC licence, below.
-- [fc-cm-web-parser](https://github.com/GioAc96/fc-cm-web-parser) by **Giorgio Acquati** (GioAc96) builds
-  on it for newer games. A copy is in `parser_repo/`. The app uses its `playernames.csv` to name
-  generated players, and `range_lows.json` was made from its `fifa_ng_db-meta.xml`. The copyright is
-  Giorgio Acquati's; that project does not state a licence.
 
 **Data:**
 
@@ -25,6 +21,10 @@ Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js
   [EAFC26-DataHub](https://github.com/ismailoksuz/EAFC26-DataHub) and
   [FIFA23](https://huggingface.co/datasets/jsulz/FIFA23) datasets (from [SoFIFA](https://sofifa.com)),
   and [Wikidata](https://www.wikidata.org) (CC0).
+- EA's name list from an older game (`old_playernames.csv`) and the numbers in `range_lows.json`, from EA's
+  `fifa_ng_db-meta.xml`. Both EA files were found in
+  [fc-cm-web-parser](https://github.com/GioAc96/fc-cm-web-parser) by **Giorgio Acquati**. None of its code
+  is used here.
 - Real-life honours and club careers: [English Wikipedia](https://en.wikipedia.org), CC BY-SA 4.0.
 - Player faces and club badges are loaded from SoFIFA and FUTWIZ.
 
