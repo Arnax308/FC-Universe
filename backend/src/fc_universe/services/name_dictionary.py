@@ -1,14 +1,15 @@
-"""FC 26's player-name dictionary, rebuilt from a career save.
+"""The games' player-name dictionaries, rebuilt.
 
 Generated players (regens, academy graduates) store their names as ids into EA's
 ``playernames`` table, which ships with the game and is not in the save. The table is
-alphabetical; FC 26's is the older list we bundle (parser_repo/.../playernames.csv) with
-names added and removed, so ids drift by hundreds and the old file can't be used as is.
+alphabetical and changes every year: names are added and removed, so ids drift by hundreds and
+the older list we bundle (parser_repo/.../playernames.csv) can't be used as is.
 
-Real players in the save use the same table and we know their names (master_players.json),
-which pins thousands of FC 26 ids to a name. Between two pinned ids the old list supplies the
-names in order: when both lists have the same number of names in that span they line up
-exactly; otherwise the position is interpolated (a best guess).
+data/name_ids.json.gz holds the ids known for certain in each game: EA publishes first, last and
+common names of 25,000 players on its ratings pages, and saves hold the ids of the same players.
+The real players of the save itself (master_players.json) pin some more. Between two pinned ids
+the old list supplies the names in order: when both lists have the same number of names in that
+span they line up; otherwise the position is interpolated (a best guess).
 
 If a real FC 26 table is available (``data/playernames_fc26.csv`` with nameid,name columns,
 e.g. exported with the FC 26 Live Editor) it is used instead and every name is exact.
@@ -16,6 +17,8 @@ e.g. exported with the FC 26 Live Editor) it is used instead and every name is e
 
 import bisect
 import csv
+import gzip
+import json
 import logging
 from collections import defaultdict
 from pathlib import Path
@@ -25,6 +28,7 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 OLD_NAMES = Path(__file__).resolve().parents[4] / "parser_repo" / "fc-cm-web-parser-main" / "public" / "playernames.csv"
 EXACT_NAMES = DATA_DIR / "playernames_fc26.csv"
+KNOWN_IDS = DATA_DIR / "name_ids.json.gz"
 GENERATED_PLAYER_ID_START = 400000
 
 
@@ -39,8 +43,15 @@ def _read_csv(path: Path) -> dict[int, str]:
     return out
 
 
+def known_ids(edition: str) -> dict[int, str]:
+    """{name id: name} known for certain in one game ("fc26")."""
+    if not KNOWN_IDS.exists():
+        return {}
+    return {int(i): n for i, n in json.loads(gzip.decompress(KNOWN_IDS.read_bytes())).get(edition, {}).items()}
+
+
 class NameDictionary:
-    def __init__(self, raw_players: list[dict], master_names: dict[int, str]):
+    def __init__(self, raw_players: list[dict], master_names: dict[int, str], known: dict[int, str] | None = None):
         self.exact = _read_csv(EXACT_NAMES) if EXACT_NAMES.exists() else None
         self.anchors: dict[int, str] = {}
         self._ids: list[int] = []
@@ -52,11 +63,11 @@ class NameDictionary:
             if len(parts) > 1:
                 self.first_counts[parts[0]] += 1
         if self.exact is None and OLD_NAMES.exists():
-            self._build(raw_players, master_names)
+            self._build(raw_players, master_names, known or {})
 
     # ------------------------------------------------------------------ build
 
-    def _build(self, raw_players, master_names):
+    def _build(self, raw_players, master_names, known):
         old_by_id = _read_csv(OLD_NAMES)
         self._old = [old_by_id.get(i) for i in range(max(old_by_id) + 1)]
         positions = defaultdict(list)
@@ -92,6 +103,11 @@ class NameDictionary:
                     pin(p.get("QCfa"), last)
                     break
 
+        # A modded game can come with another table: then only the save itself is to be trusted
+        shared = [i for i in self.anchors if i in known]
+        if sum(self.anchors[i] == known[i] for i in shared) >= 0.8 * len(shared):
+            self.anchors.update(known)
+
         # Pair each pinned id with its name's place in the old list, keeping the longest run
         # where both go up together (both lists are sorted the same way).
         chain = []
@@ -117,7 +133,7 @@ class NameDictionary:
         seq.reverse()
         self._ids = [a for a, _ in seq]
         self._old_pos = [b for _, b in seq]
-        logger.info(f"Rebuilt FC 26 name dictionary from {len(self.anchors)} known names")
+        logger.info(f"Rebuilt the name dictionary from {len(self.anchors)} known names")
 
     # ------------------------------------------------------------------ repair
 

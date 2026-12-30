@@ -1,6 +1,9 @@
 """FBCHUNKS binary parser for EA FC 26 and FC 27 Career Mode save files.
 
-This is a Python port of sammygriffiths/fifa-career-save-parser.
+The database reader is a Python port of fifa-career-save-parser by Sammy Griffiths (ISC licence,
+https://github.com/sammygriffiths/fifa-career-save-parser). range_lows.json comes from
+fc-cm-web-parser by Giorgio Acquati (https://github.com/GioAc96/fc-cm-web-parser). See README.md.
+
 It reads the Frostbite Chunks binary format used by EA's save system.
 
 Binary Structure:

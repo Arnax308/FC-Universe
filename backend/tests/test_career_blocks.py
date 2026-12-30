@@ -85,3 +85,39 @@ def test_name_dictionary_lines_up_between_known_names(monkeypatch, tmp_path):
     assert d.lookup(12) == ("Evans", True)
     assert d.lookup(11)[0] in ("Bart", "Carter", "Dawson")
     assert d.complete("ans", {}) == "Evans"
+
+
+def test_known_name_ids_unless_the_save_uses_another_table(monkeypatch, tmp_path):
+    from fc_universe.services import name_dictionary as nd
+    old = tmp_path / "old.csv"
+    old.write_text("nameid,name\n1,Adams\n2,Bart\n3,Carter\n4,Dawson\n5,Evans\n", encoding="utf-8")
+    monkeypatch.setattr(nd, "OLD_NAMES", old)
+    monkeypatch.setattr(nd, "EXACT_NAMES", tmp_path / "missing.csv")
+    players = [{"ykFq": 1, "HDYx": 10}, {"ykFq": 2, "HDYx": 14}]
+    real = {1: "Adams", 2: "Evans"}
+    d = nd.NameDictionary(players, real, {10: "Adams", 11: "Baresi", 14: "Evans"})
+    assert d.lookup(11) == ("Baresi", True)
+    modded = nd.NameDictionary(players, real, {10: "Zola", 11: "Zico", 14: "Zeman"})
+    assert modded.lookup(10) == ("Adams", True)
+    assert modded.lookup(11) != ("Zico", True)
+
+
+def test_real_players_are_named_right_or_not_at_all():
+    from fc_universe.services.name_dictionary import known_ids
+    from fc_universe.services.name_resolver import NameResolver
+
+    class Table:
+        def __init__(self, names):
+            self.names = names
+
+        def lookup(self, name_id):
+            return self.names.get(name_id, (None, False))
+
+    r = NameResolver()
+    right = {271446: "Vicky López", 240714: "Jill Roord", 269161: "Mostafa Shobeir", 1397: "Zinedine Zidane"}
+    assert {g: r.resolve_player(g, 0, 0, 0, {}) for g in right} == right
+    sure, guess = Table({1: ("Ana", True), 2: ("Silva", True)}), Table({1: ("Ana", False), 2: ("Silva", False)})
+    unlisted = 399999  # a real player too new for our list
+    assert r.resolve_player(unlisted, 1, 2, 0, {}, None, sure) == "Ana Silva"
+    assert r.resolve_player(unlisted, 1, 2, 0, {}, None, guess) == f"Player #{unlisted}"
+    assert len(known_ids("fc26")) > 20000 and len(known_ids("fc27")) > 20000

@@ -4,6 +4,7 @@ Resolves player names using a local cache of game_id -> name,
 and dynamic names from the save file's bneD table.
 """
 import csv
+import html
 import logging
 import urllib.request
 import re
@@ -35,7 +36,7 @@ class NameResolver:
                 data = json.load(f)
                 for gid_str, entry in data.items():
                     if isinstance(entry, dict) and entry.get("name"):
-                        self.master_players[int(gid_str)] = entry["name"]
+                        self.master_players[int(gid_str)] = html.unescape(entry["name"])
             logger.info(f"Loaded {len(self.master_players)} master player names")
         except Exception as e:
             logger.error(f"Failed to load master_players.json: {e}")
@@ -61,7 +62,7 @@ class NameResolver:
                 reader = csv.DictReader(f)
                 for row in reader:
                     game_id = int(row["game_id"])
-                    self.name_cache[game_id] = row["name"]
+                    self.name_cache[game_id] = html.unescape(row["name"])
             logger.info(f"Loaded {len(self.name_cache)} names from cache")
         except Exception as e:
             logger.error(f"Failed to load name cache: {e}")
