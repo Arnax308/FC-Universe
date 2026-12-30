@@ -32,7 +32,10 @@ function UniverseCard({ career, active, onSelect, onSync, onKeep, onRemove, sync
       <article className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border-2 bg-night-800 transition hover:-translate-y-1 ${active ? 'border-flood shadow-[0_0_0_4px_rgb(var(--flood)/.25)]' : 'border-club-1/60'}`}>
         <div className="stripes relative h-32">
           <div className="absolute inset-0 bg-gradient-to-t from-night-800 via-night-800/40 to-transparent" />
-          <span className="absolute left-4 top-3 rounded bg-black/70 px-2 py-0.5 font-display text-lg">{career.current_season || '—'}</span>
+          <div className="absolute left-4 top-3 flex items-center gap-1.5">
+            <span className="rounded bg-black/70 px-2 py-0.5 font-display text-lg">{career.current_season || '—'}</span>
+            {career.game_version && <span className="rounded bg-chalk px-2 py-0.5 font-head text-sm font-black uppercase italic text-night">{career.game_version}</span>}
+          </div>
           {active && <span className="absolute right-3 top-3 rounded bg-flood px-2 py-0.5 font-head text-sm font-black uppercase italic text-night">On air</span>}
           {!active && career.is_preserved && (
             <span className="absolute right-3 top-3 flex items-center gap-1 rounded bg-black/70 px-2 py-0.5 font-head text-sm font-black uppercase italic text-flood">
@@ -43,7 +46,7 @@ function UniverseCard({ career, active, onSelect, onSync, onKeep, onRemove, sync
         </div>
         {orphaned && !career.is_preserved && (
           <div role="status" className="mx-4 mt-10 rounded-lg border-2 border-dashed border-derby bg-derby/15 p-3 text-sm">
-            <p className="font-head font-black uppercase italic text-derby">Save deleted in FC 26</p>
+            <p className="font-head font-black uppercase italic text-derby">Save deleted in {career.game_version || 'game'}</p>
             <p className="mt-1 text-chalk-dim">This universe’s save is gone. Keep its history forever, or remove it.</p>
             <div className="mt-2 flex gap-2">
               <button type="button" disabled={busy} onClick={() => onKeep(career, true)} className="rounded bg-flood px-3 py-1 font-head text-sm font-black uppercase italic text-night disabled:opacity-50">Keep forever</button>
@@ -118,7 +121,7 @@ export default function Careers() {
   }
 
   const removeCareer = (c) => {
-    if (!window.confirm(`Remove “${c.name}” and its whole history from FC Universe? Your FC 26 save files are not touched.`)) return
+    if (!window.confirm(`Remove “${c.name}” and its whole history from FC Universe? Your game save files are not touched.`)) return
     setBusy(true)
     apiDelete(`/careers/${c.id}`)
       .then(() => {
@@ -132,7 +135,7 @@ export default function Careers() {
   const syncAll = () => {
     if (importing) return
     setImporting('Syncing saves…')
-    setStatus({ kind: 'busy', text: 'Checking the FC 26 save folder for new and updated careers…' })
+    setStatus({ kind: 'busy', text: 'Checking your FC 26 and FC 27 saves for new and updated careers…' })
     apiPost('/careers/sync')
       .then((body) => {
         const { synced = [], removed = [], failed = [] } = body.data || {}
@@ -222,7 +225,7 @@ export default function Careers() {
         )}
       />
       <p className="-mt-2 mb-5 max-w-3xl text-sm text-chalk-dim">
-        A universe lives as long as its FC 26 save. Tap <Icon name="all_inclusive" className="align-middle text-base text-flood" /> <span className="font-semibold text-chalk">Keep</span> to hold on to its history forever, even after you delete the save.
+        A universe lives as long as its FC 26 or FC 27 save. Tap <Icon name="all_inclusive" className="align-middle text-base text-flood" /> <span className="font-semibold text-chalk">Keep</span> to hold on to its history forever, even after you delete the save.
       </p>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {careers.map((c, i) => (
@@ -272,7 +275,7 @@ export default function Careers() {
                     <Icon name="sd_card" className="text-2xl text-cyan" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-head text-lg font-extrabold uppercase italic">{s.name}</div>
-                      <div className="truncate text-xs text-chalk-dim">{s.filename} · {new Date(s.modified_at).toLocaleString()}</div>
+                      <div className="truncate text-xs text-chalk-dim">{s.game_version} · {s.filename} · {new Date(s.modified_at).toLocaleString()}</div>
                     </div>
                     <button
                       type="button"
@@ -285,7 +288,7 @@ export default function Careers() {
                   </li>
                 ))}
               </ul>
-            ) : <EmptyState icon="folder_off" title="No saves found">Couldn’t find any CmMgrC career saves in your EA FC 26 settings folder.</EmptyState>
+            ) : <EmptyState icon="folder_off" title="No saves found">Couldn’t find any manager career saves in your FC 26 or FC 27 settings folder.</EmptyState>
           )}
         </Async>
         <form
@@ -298,7 +301,7 @@ export default function Careers() {
               id="manual-path"
               value={manualPath}
               onChange={(e) => setManualPath(e.target.value)}
-              placeholder="C:\\Users\\…\\EA SPORTS FC 26\\settings\\CmMgrC…"
+              placeholder="C:\\Users\\…\\EA SPORTS FC 27\\settings\\CmMgrC…"
               className="min-w-0 flex-1 rounded-lg bg-night px-3 py-2 ring-1 ring-white/15 placeholder:text-chalk-dim/60"
             />
             <button type="submit" disabled={!manualPath.trim() || Boolean(importing)} className="rounded-lg bg-pitch px-4 font-head font-black uppercase italic text-night disabled:opacity-50">Go</button>

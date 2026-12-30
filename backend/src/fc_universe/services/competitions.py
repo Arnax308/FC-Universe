@@ -1,4 +1,4 @@
-"""What FC 26 calls its competitions.
+"""What FC 26 and FC 27 call their competitions.
 
 A competition has three ids in a career save:
 
@@ -31,20 +31,32 @@ ASSET_COMPETITIONS: dict[int, tuple[str, str]] = {
     219: ("Scottish Cup", "cup"),
     220: ("Svenska Cupen", "cup"),
     221: ("Swiss Cup", "cup"),
+    314: ("KNVB Beker", "cup"),
     223: ("UEFA Champions League", "continental"),
     224: ("UEFA Europa League", "continental"),
     226: ("UEFA Conference League", "continental"),
 }
 
-# compobjid -> asset id, as seen in competition progress short names (C223 = Champions League ...)
-COMPOBJ_ASSETS: dict[int, int] = {135: 223, 234: 224, 1335: 208, 514: 201, 630: 202, 950: 206}
+# Per game: compobjid -> asset id, as seen in competition progress short names (C223 = Champions
+# League ...), plus cups whose players' clubs and game counts identify them.
+COMPOBJ_ASSETS: dict[str, dict[int, int]] = {
+    "fc26": {135: 223, 234: 224, 1335: 208, 514: 201, 630: 202, 950: 206, 313: 226, 864: 204, 1067: 210},
+    "fc27": {135: 223, 234: 224, 1322: 208, 511: 201, 627: 202, 950: 206, 313: 226, 864: 204, 1064: 210,
+             1136: 314, 1223: 218, 746: 203},
+}
 
-# compobjids that carry no short name, identified from who plays them and when.
-COMPOBJ_NAMED: dict[int, tuple[str, str]] = {
-    132: ("UEFA Super Cup", "continental"),
-    1327: ("Supercopa de España", "cup"),
-    511: ("FA Community Shield", "cup"),
-    945: ("DFL-Supercup", "cup"),
+# Per game: compobjids that carry no short name, identified from who plays them and when.
+COMPOBJ_NAMED: dict[str, dict[int, tuple[str, str]]] = {
+    "fc26": {
+        132: ("UEFA Super Cup", "continental"), 1327: ("Supercopa de España", "cup"),
+        511: ("FA Community Shield", "cup"), 945: ("DFL-Supercup", "cup"),
+        861: ("Trophée des Champions", "cup"), 1059: ("Supercoppa Italiana", "cup"),
+    },
+    "fc27": {
+        132: ("UEFA Super Cup", "continental"), 1314: ("Supercopa de España", "cup"),
+        508: ("FA Community Shield", "cup"), 945: ("DFL-Supercup", "cup"),
+        861: ("Trophée des Champions", "cup"), 1059: ("Supercoppa Italiana", "cup"),
+    },
 }
 
 # International tournaments: asset id -> (name, first edition in a career, cycle years,
@@ -56,16 +68,6 @@ INTERNATIONAL: dict[int, tuple[str, int, int, tuple[int, int], int, int | None]]
     2136: ("FIFA Women's World Cup", 2027, 4, (7, 25), 1, 113012),  # Spain (2023)
 }
 
-# When each cup's season gets going (month, day). Numbers seen before that date belong to the
-# previous edition. Only one-off finals and cups that start well after the leagues are listed.
-COMPOBJ_STARTS: dict[int, tuple[int, int]] = {
-    132: (8, 12),   # UEFA Super Cup
-    945: (8, 14),   # DFL-Supercup
-    1327: (1, 5),   # Supercopa de España
-    1335: (10, 25),  # Copa del Rey
-    514: (11, 1),   # FA Cup (top-flight clubs enter in January; early rounds in autumn)
-}
-
 TOP_5_LEAGUES = {13, 53, 19, 31, 16}
 
 # Trophy weight in the Ballon d'Or score, by kind.
@@ -75,11 +77,20 @@ HONOUR_WEIGHT = {
 }
 
 
-def known_cups() -> dict[int, tuple[str, str]]:
-    """Every compobjid we can name, with (name, type)."""
-    out = {cid: ASSET_COMPETITIONS[asset] for cid, asset in COMPOBJ_ASSETS.items()}
-    out.update(COMPOBJ_NAMED)
+# EA's stale default EURO holder changed once the 2024 winners were entered (FC 27: Spain).
+STALE_HOLDERS: dict[str, dict[int, int]] = {"fc27": {980: 1362}}
+
+
+def known_cups(edition: str = "fc26") -> dict[int, tuple[str, str]]:
+    """Every compobjid of a game that we can name, with (name, type)."""
+    out = {cid: ASSET_COMPETITIONS[asset] for cid, asset in COMPOBJ_ASSETS[edition].items()}
+    out.update(COMPOBJ_NAMED[edition])
     return out
+
+
+def stale_holder(asset: int, edition: str = "fc26") -> int | None:
+    """Champion a fresh save already lists for an international tournament."""
+    return STALE_HOLDERS.get(edition, {}).get(asset, INTERNATIONAL[asset][5])
 
 
 def asset_from_shortname(short: str | None) -> int | None:

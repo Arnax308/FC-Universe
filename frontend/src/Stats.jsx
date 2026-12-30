@@ -56,7 +56,7 @@ function Leaderboards({ careerId }) {
     <Async state={state} loadingLabel="Crunching the numbers">
       {(data) => !data.seasons.length ? (
         <EmptyState icon="leaderboard" title="No stats tracked yet">
-          FC 26 only keeps the season in progress. Sync your save during each season and FC Universe files the numbers away so you can look back at every year.
+          The game hands over a season’s stats once that season is over, and forgets them a year later. Sync at least once every season and FC Universe keeps them all.
         </EmptyState>
       ) : (
         <div>
@@ -84,7 +84,9 @@ function Leaderboards({ careerId }) {
             {BOARDS.map((b) => <Board key={b.stat} {...b} rows={data.leaders[b.stat] || []} />)}
           </div>
           <p className="mt-4 text-sm text-chalk-dim">
-            <Icon name="info" className="align-middle text-base" /> EA publishes the top 20 per stat in each competition, so totals cover the players who made those lists. Every season you sync is kept here for good.
+            <Icon name="info" className="align-middle text-base" /> {data.full_stats
+              ? 'Every player in the leagues and cups your game simulates in full. Ratings need 40% of the games to count.'
+              : 'FC 26 saves the top 20 per stat in each competition, so totals cover the players who made those lists.'} Every season you sync is kept here for good.
           </p>
         </div>
       )}
@@ -180,7 +182,7 @@ function Awards({ careerId }) {
             )
           })}
           <p className="text-sm text-chalk-dim">
-            <Icon name="info" className="align-middle text-base" /> FC 26 doesn’t save its award winners, so FC Universe decides them from each season’s numbers: Golden Boot, Playmaker and Golden Glove go to the league leaders, Player of the Season to the best league rating, and the Ballon d’Or weighs goals, assists, clean sheets, rating and the trophies a player won.
+            <Icon name="info" className="align-middle text-base" /> The game doesn’t save its award winners, so FC Universe decides them from each season’s numbers: Golden Boot, Playmaker and Golden Glove go to the league leaders, Player of the Season to the best league rating, and the Ballon d’Or weighs goals, assists, clean sheets, rating and the trophies a player won.
           </p>
         </div>
       )}
@@ -196,7 +198,7 @@ function Tables({ careerId, myClubId }) {
     <Async state={state} loadingLabel="Printing the tables">
       {(t) => !t.seasons.length ? (
         <EmptyState icon="table_chart" title="No tables on file yet">
-          Sync after the last matchday of a season (before you advance to the next one) to keep the full final table — EA wipes it when the new season starts.
+          Final league positions show up here once a season is over and you sync the save.
         </EmptyState>
       ) : (
         <div>
@@ -244,7 +246,7 @@ function Tables({ careerId, myClubId }) {
           </div>
           {t.final_positions_only && (
             <p className="mt-3 text-sm text-chalk-dim">
-              <Icon name="info" className="align-middle text-base" /> Only final positions survived for {t.season_label} — this save was synced after EA reset the table. Sync right after the last matchday to keep points, wins and goals too.
+              <Icon name="info" className="align-middle text-base" /> Final positions for {t.season_label}. The save file never stores points or results for these tables, only where each club finished.
             </p>
           )}
         </div>

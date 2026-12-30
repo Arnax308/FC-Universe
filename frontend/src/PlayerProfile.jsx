@@ -137,7 +137,7 @@ function SeasonStats({ stats, totals, isGk }) {
               })}
             </tbody>
           </table>
-          {!tracked.length && <p className="px-5 py-4 text-chalk-dim">No numbers yet — they appear once this player makes one of EA’s competition leaderboards.</p>}
+          {!tracked.length && <p className="px-5 py-4 text-chalk-dim">No numbers yet — a season’s stats arrive once it is over and you sync the save.</p>}
         </div>
       ) : <p className="p-5 text-chalk-dim">No stats recorded yet.</p>}
     </section>

@@ -1,19 +1,21 @@
 """Season stats, reigning champions and the user's transfer ledger (mixed into ImportService).
 
-EA keeps one season of leaderboards and league tables at a time and wipes them when the
-competition restarts, so every sync files what it sees under the right season:
+EA's stats blocks always describe the season before the current one: they are written when a
+season rolls over and stay untouched until the next rollover (a February 2026 save still lists
+the 2024 Community Shield). So each sync files them under last season, and a career synced once
+a season keeps every season. FC 26 stores each competition's top 20 per stat; FC 27 stores a
+line for every player.
 
-* If what we already hold for the current season is a strict prefix of it (no stat went down),
-  it is the current season continuing.
-* Otherwise, if it continues what we hold for the previous season, it is last season's numbers
-  (the save is in pre-season and the competition hasn't restarted yet).
-* With no history to compare, it is last season's if the user hasn't played this season yet or
-  the numbers are bigger than the user's own games this season.
+League tables work differently: EA zeroes them for the whole season and only
+previousyeartableposition says how the last one ended (see ImportService._import_club_stats).
+Leagues on a calendar year can show live numbers, which _pick_season files.
 """
 
 import logging
 from collections import defaultdict
 from datetime import datetime
+
+from sqlalchemy import insert, update
 
 from fc_universe.models import (
     Club, ClubSeasonStats, Competition, CompetitionChampion, PlayerCompetitionStats, PlayerSeasonStats,
@@ -23,7 +25,7 @@ from fc_universe.parser.managers import (
     STAT_ASSISTS, STAT_CLEAN_SHEETS, STAT_GOALS, STAT_RATING, STAT_REDS, STAT_YELLOWS,
 )
 from fc_universe.services.competitions import (
-    ASSET_COMPETITIONS, COMPOBJ_STARTS, INTERNATIONAL, SYNTHETIC_BASE, latest_edition,
+    ASSET_COMPETITIONS, INTERNATIONAL, SYNTHETIC_BASE, latest_edition, stale_holder,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,21 +54,10 @@ def season_start_for_date(date: int) -> int:
 class CareerStatsMixin:
     # ------------------------------------------------------------------ attribution
 
-    def _not_started(self, comp_obj: int) -> bool:
-        """True when this season's edition of a cup can't have kicked off yet by the game date."""
-        start = COMPOBJ_STARTS.get(comp_obj)
-        if not start:
-            return False
-        month, day = start
-        year = self.current_year if month >= 7 else self.current_year + 1
-        return self.game_date < year * 10000 + month * 100 + day
-
     def _pick_season(self, has_cur: bool, continues_cur: bool, has_prev: bool, continues_prev: bool,
-                     biggest: int, not_started: bool = False):
+                     biggest: int):
         """(season_year, merge) for a snapshot, or (None, False) to drop it."""
         cur = self.current_year
-        if not_started:
-            return cur - 1, True
         # Pre-season: the user hasn't kicked a ball, so a long run of games can only be last
         # season's (a few early qualifiers or an earlier-starting league can be new).
         if self.user_games_now == 0 and biggest > 8:
@@ -82,127 +73,104 @@ class CareerStatsMixin:
 
     # ------------------------------------------------------------------ leaderboards
 
-    def _board_competition(self, comp_obj: int, entries: list[tuple[int, int, int]]):
-        """(Competition | None, name, type) for a leaderboard compobjid."""
+    def _board_competition(self, comp_obj: int, lines: list[dict]):
+        """(Competition | None, name, type) for a compobjid, given its players' lines."""
         comp = self.compobj_to_comp.get(comp_obj)
         if comp:
             return comp, comp.name, comp.type
-        # Unknown compobj: a league if its players' clubs are (nearly) all in one league whose
-        # table has played as many games as the leaderboard shows.
+        # Unknown compobj: a league if its players' clubs are mostly in one league (promotion and
+        # transfers move some) and the season is longer than a cup run.
         leagues = defaultdict(int)
-        for pid, _, _ in entries:
-            link = self.player_links.get(pid)
-            league = self.team_league.get(link.get("mCXg")) if link else None
+        for line in lines:
+            league = self.team_league.get(line["team_id"])
             if league:
                 leagues[league.game_id] += 1
         if not leagues:
             return None, None, None
         league_id, hits = max(leagues.items(), key=lambda kv: kv[1])
-        if hits < 0.7 * len(entries):
-            return None, None, None
-        biggest = max((a for _, a, _ in entries), default=0)
-        played = self.league_played.get(league_id, 0)
-        if abs(biggest - played) > 3:
+        if hits < 0.65 * len(lines) or max(line["appearances"] or 0 for line in lines) < 15:
             return None, None, None
         comp = self.comps.get(league_id)
         self.compobj_to_comp[comp_obj] = comp
         return comp, comp.name, comp.type
 
-    def _ingest_leaderboards(self, boards: dict) -> set[int]:
-        """Store EA's leaderboards as per-competition season stats. Returns touched season ids."""
-        if not boards:
-            return set()
-        career = self.career
-        cur_season = self.seasons.get(self.current_year)
-        prev_season = self.seasons.get(self.current_year - 1)
-        season_ids = [s.id for s in (cur_season, prev_season) if s]
-        stored = defaultdict(dict)  # (season_id, comp_obj) -> {player_id: row}
-        for row in self.db.query(PlayerCompetitionStats).filter(
-            PlayerCompetitionStats.career_id == career.id, PlayerCompetitionStats.season_id.in_(season_ids)
-        ):
-            stored[(row.season_id, row.comp_obj_id)][row.player_id] = row
-        prev_clubs = {}
-        if prev_season:
-            prev_clubs = dict(self.db.query(PlayerSeasonStats.player_id, PlayerSeasonStats.club_id).filter(
-                PlayerSeasonStats.season_id == prev_season.id))
-
-        touched = set()
+    def _board_lines(self, boards: dict, player_stats: list[dict]) -> dict[int, list[dict]]:
+        """{compobjid: [player line, ...]} from FC 27's full stats or FC 26's top-20 boards."""
+        by_comp = defaultdict(list)
+        for line in player_stats:
+            by_comp[line["comp_obj_id"]].append(line)
         for comp_obj, cats in boards.items():
-            entries = [e for lst in cats.values() for e in lst]
-            comp, comp_name, comp_type = self._board_competition(comp_obj, entries)
-            if not comp_name:
-                continue
-
-            # Fold the stat lists into one line per player
-            lines = {}
-            for stat_type, lst in cats.items():
-                for pid, apps, value in lst:
-                    player = self._players.get(pid)
-                    if not player:
-                        continue
-                    line = lines.setdefault(player.id, {"appearances": 0})
+            players = {}
+            for stat_type, entries in cats.items():
+                for pid, apps, value in entries:
+                    link = self.player_links.get(pid)
+                    line = players.setdefault(pid, {
+                        "player_id": pid, "team_id": link.get("mCXg") if link else None, "appearances": 0})
                     line["appearances"] = max(line["appearances"], apps)
                     if stat_type == STAT_RATING:
                         line["avg_rating"] = round(value / 100, 2)
                     elif stat_type in STAT_FIELDS:
                         line[STAT_FIELDS[stat_type]] = value
-            if not lines:
+            by_comp[comp_obj] = list(players.values())
+        return by_comp
+
+    def _ingest_leaderboards(self, boards: dict, player_stats: list[dict] = ()) -> None:
+        """Store EA's stats blocks as last season's per-competition player stats."""
+        by_comp = self._board_lines(boards, player_stats)
+        season = self.seasons.get(self.current_year - 1)
+        current = self.seasons.get(self.current_year)
+        rows = self.db.query(PlayerCompetitionStats).filter(PlayerCompetitionStats.career_id == self.career.id)
+        if current:  # older versions filed some cups one season late
+            rows.filter(PlayerCompetitionStats.season_id == current.id).delete(synchronize_session=False)
+        if not season or not by_comp:
+            return  # first season: the numbers are from before the career
+        # FC 26 boards only know a player's club today; the season's own record is better.
+        season_clubs = dict(self.db.query(PlayerSeasonStats.player_id, PlayerSeasonStats.club_id).filter(
+            PlayerSeasonStats.season_id == season.id)) if boards else {}
+
+        new_rows = []
+        for comp_obj, lines in by_comp.items():
+            comp, comp_name, comp_type = self._board_competition(comp_obj, lines)
+            if not comp_name:
                 continue
-
-            def continues(rows: dict) -> bool:
-                compared = False
-                for player_id, line in lines.items():
-                    row = rows.get(player_id)
-                    if not row:
-                        continue
-                    for field in COUNT_FIELDS:
-                        new, old = line.get(field), getattr(row, field)
-                        if new is not None and old is not None:
-                            compared = True
-                            if new < old:
-                                return False
-                return compared
-
-            cur_rows = stored.get((cur_season.id, comp_obj), {}) if cur_season else {}
-            prev_rows = stored.get((prev_season.id, comp_obj), {}) if prev_season else {}
-            biggest = max(line["appearances"] for line in lines.values())
-            year, merge = self._pick_season(bool(cur_rows), continues(cur_rows), bool(prev_rows),
-                                            continues(prev_rows), biggest, self._not_started(comp_obj))
-            season = self.seasons.get(year) if year else None
-            if season and year != self.current_year and cur_rows and self._not_started(comp_obj):
-                for row in cur_rows.values():  # misfiled under this season by an earlier sync
-                    self.db.delete(row)
-                cur_rows.clear()
-            if not season:
-                continue  # numbers from before the career started
-            rows = stored[(season.id, comp_obj)]
-            if not merge:
-                for row in rows.values():
-                    self.db.delete(row)
-                rows.clear()
-
-            for player_id, line in lines.items():
-                row = rows.get(player_id)
-                if not row:
-                    row = PlayerCompetitionStats(career_id=career.id, player_id=player_id,
-                                                 season_id=season.id, comp_obj_id=comp_obj)
-                    self.db.add(row)
-                    rows[player_id] = row
-                row.competition_id = comp.id if comp else None
-                row.competition_name, row.competition_type = comp_name, comp_type
-                if season is cur_season or player_id not in prev_clubs:
-                    row.club_id = self.player_club_ids.get(player_id) or row.club_id
+            merged = {}  # one line per player: someone who moved clubs mid-season has two
+            for line in lines:
+                player = self._players.get(line["player_id"])
+                if not player:
+                    continue
+                values = {f: line.get(f) for f in COUNT_FIELDS}
+                if player.position != "GK":
+                    values["clean_sheets"] = None  # FC 27 credits outfielders too
+                club = self.clubs.get(line["team_id"])
+                club_id = season_clubs.get(player.id) or (club.id if club else None)
+                apps, rating = values["appearances"] or 0, line.get("avg_rating")
+                old = merged.get(player.id)
+                if old is None:
+                    merged[player.id] = {**values, "avg_rating": rating, "club_id": club_id, "_most": apps}
+                    continue
+                before = old["appearances"] or 0
+                if rating and old["avg_rating"] and before + apps:
+                    old["avg_rating"] = round((old["avg_rating"] * before + rating * apps) / (before + apps), 2)
                 else:
-                    row.club_id = prev_clubs[player_id] or row.club_id
-                for field in COUNT_FIELDS:
-                    new, old = line.get(field), getattr(row, field)
-                    if new is not None:
-                        setattr(row, field, max(new, old or 0))
-                if line.get("avg_rating") is not None:
-                    row.avg_rating = line["avg_rating"]
-            touched.add(season.id)
+                    old["avg_rating"] = old["avg_rating"] or rating
+                for f in COUNT_FIELDS:
+                    if values[f] is not None:
+                        old[f] = (old[f] or 0) + values[f]
+                if apps > old["_most"]:
+                    old["club_id"], old["_most"] = club_id, apps
+            if not merged:
+                continue
+            # The block is the season's final word on this competition, so it replaces older rows.
+            rows.filter(PlayerCompetitionStats.season_id == season.id,
+                        PlayerCompetitionStats.comp_obj_id == comp_obj).delete(synchronize_session=False)
+            for player_id, values in merged.items():
+                values.pop("_most")
+                new_rows.append(dict(
+                    career_id=self.career.id, player_id=player_id, season_id=season.id, comp_obj_id=comp_obj,
+                    competition_id=comp.id, competition_name=comp_name, competition_type=comp_type, **values))
         self.db.flush()
-        return touched
+        if new_rows:  # FC 27 has ~15,000 of these, too many to add one object at a time
+            self.db.execute(insert(PlayerCompetitionStats), new_rows)
 
     def _recompute_season_totals(self) -> None:
         """PlayerSeasonStats totals are the sum of the player's competition lines."""
@@ -212,7 +180,9 @@ class CareerStatsMixin:
             {f: None for f in COUNT_FIELDS} | {"avg_rating": None}, synchronize_session=False)
         totals = defaultdict(lambda: {"club_id": None, "apps_for_club": -1, "rating_w": 0.0, "rating_n": 0,
                                       **{f: None for f in COUNT_FIELDS}})
-        for row in self.db.query(PlayerCompetitionStats).filter(PlayerCompetitionStats.career_id == career.id):
+        stats = PlayerCompetitionStats
+        columns = [getattr(stats, c) for c in ("player_id", "season_id", "club_id", "avg_rating", *COUNT_FIELDS)]
+        for row in self.db.query(*columns).filter(stats.career_id == career.id):
             t = totals[(row.player_id, row.season_id)]
             for f in COUNT_FIELDS:
                 v = getattr(row, f)
@@ -226,17 +196,23 @@ class CareerStatsMixin:
         if not totals:
             return
         existing = {
-            (r.player_id, r.season_id): r for r in self.db.query(PlayerSeasonStats).filter(
-                PlayerSeasonStats.season_id.in_({s for _, s in totals}))
+            (player_id, season_id): row_id for row_id, player_id, season_id in self.db.query(
+                PlayerSeasonStats.id, PlayerSeasonStats.player_id, PlayerSeasonStats.season_id,
+            ).filter(PlayerSeasonStats.season_id.in_({s for _, s in totals}))
         }
-        for key, t in totals.items():
-            row = existing.get(key)
-            if not row:
-                row = PlayerSeasonStats(player_id=key[0], season_id=key[1], club_id=t["club_id"])
-                self.db.add(row)
-            for f in COUNT_FIELDS:
-                setattr(row, f, t[f])
-            row.avg_rating = round(t["rating_w"] / t["rating_n"], 2) if t["rating_n"] else None
+        new_rows, updates = [], []
+        for (player_id, season_id), t in totals.items():
+            values = {f: t[f] for f in COUNT_FIELDS}
+            values["avg_rating"] = round(t["rating_w"] / t["rating_n"], 2) if t["rating_n"] else None
+            row_id = existing.get((player_id, season_id))
+            if row_id:
+                updates.append({"id": row_id, **values})
+            else:
+                new_rows.append({"player_id": player_id, "season_id": season_id, "club_id": t["club_id"], **values})
+        if updates:
+            self.db.execute(update(PlayerSeasonStats), updates)
+        if new_rows:
+            self.db.execute(insert(PlayerSeasonStats), new_rows)
 
     # ------------------------------------------------------------------ league tables
 
@@ -283,8 +259,7 @@ class CareerStatsMixin:
     def _import_champions(self, raw: dict) -> None:
         """Reigning champions (competition.competitionchampionid) -> trophies.
 
-        Club competitions finish in May, so the champion seen on a date belongs to the season
-        that ended before it. International tournaments run on fixed cycles; the edition is
+        EA updates club champions when the season rolls over, so they are last season's winners. International tournaments run on fixed cycles; the edition is
         the latest one whose final has been played.
         """
         career = self.career
@@ -293,8 +268,7 @@ class CareerStatsMixin:
         league_ids = {c.game_id for c in self.comps.values() if c.type == "league"}
         asset_comp = {asset: self.comps.get(cobj) for cobj, asset in self.compobj_assets.items()}
         date = self.game_date
-        year, month = date // 10000, date // 100 % 100
-        club_season = self.seasons.get(year - 1 if month >= 6 else year - 2)
+        club_season = self.seasons.get(self.current_year - 1)
 
         for row in raw.get("FMpz", []):
             asset, champ_gid = row.get("LhXN"), row.get("BcJx")  # competitionid, competitionchampionid
@@ -314,7 +288,7 @@ class CareerStatsMixin:
 
             if asset in INTERNATIONAL:
                 name, *_rest = INTERNATIONAL[asset]
-                stale_default = INTERNATIONAL[asset][5]
+                stale_default = stale_holder(asset, self.edition.key)
                 edition = latest_edition(asset, date)
                 season = self.seasons.get(edition - 1) if edition else None
                 if not season:

@@ -1,4 +1,4 @@
-"""FBCHUNKS binary parser for EA FC 26 Career Mode save files.
+"""FBCHUNKS binary parser for EA FC 26 and FC 27 Career Mode save files.
 
 This is a Python port of sammygriffiths/fifa-career-save-parser.
 It reads the Frostbite Chunks binary format used by EA's save system.
@@ -18,7 +18,9 @@ import logging
 import re
 from pathlib import Path
 
+from fc_universe.parser import fc27
 from fc_universe.parser.base import SaveParser
+from fc_universe.parser.editions import FC26, FC27, Edition
 from fc_universe.parser.models import (
     ParsedSaveData,
     SaveHeaderInfo,
@@ -146,6 +148,30 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def range_lows_for(edition: Edition) -> dict[str, dict[str, int]]:
+    """FC 26's range lows adjusted for ``edition``."""
+    if not edition.range_low_shift:
+        return RANGE_LOWS
+    # Newer editions were measured against the default FC 26 offsets, not a user's team_offset.
+    team = {("lyxL", "mCXg"): 1, ("RrqT", "mCXg"): 1, ("qdZF", "mCXg"): 1}
+    lows = {t: dict(f) for t, f in RANGE_LOWS.items()}
+    for table, fields in edition.range_low_shift.items():
+        for name, shift in fields.items():
+            base = team.get((table, name), RANGE_LOWS.get(table, {}).get(name, 0))
+            lows.setdefault(table, {})[name] = base + shift
+    return lows
+
+
+def header_state(header: bytes) -> tuple[int | None, int | None]:
+    """(user's club id, in-game date as yyyymmdd) from the save header."""
+    if len(header) < 138:
+        return None, None
+    (club,) = struct.unpack_from("<I", header, 115)
+    day, month, year = header[135], header[136], 2000 + header[137]
+    valid = 1 <= day <= 31 and 1 <= month <= 12 and 2020 <= year < 2100
+    return (club or None), (year * 10000 + month * 100 + day if valid else None)
+
+
 class FbChunksParser(SaveParser):
     """Parser for EA FC FBCHUNKS save file format.
 
@@ -153,10 +179,14 @@ class FbChunksParser(SaveParser):
     and decodes the bit-packed table records into structured data.
     """
 
+    def __init__(self):
+        self.range_lows = RANGE_LOWS
+
     def read_header(self, file_path: Path) -> SaveHeaderInfo:
         """Read quick header info from a save file."""
         with open(file_path, "rb") as f:
-            header_bytes = f.read(512)
+            head = f.read(65536)
+        header_bytes = head[:512]
 
         if not header_bytes.startswith(FBCHUNKS_MAGIC):
             raise ValueError(f"Not an FBCHUNKS file: {file_path}")
@@ -182,18 +212,25 @@ class FbChunksParser(SaveParser):
         team_name = valid_strings[1] if len(valid_strings) > 1 else "Unknown Club"
         manager_name = valid_strings[2] if len(valid_strings) > 2 else "Unknown Manager"
 
+        # FC 27 packs the career into a zstd frame right after the header; FC 26 doesn't.
+        edition = FC27 if head.find(fc27.ZSTD_MAGIC) >= 16 else FC26
+        club_id, game_date = header_state(header_bytes)
+
         # EA writes every save to a NEW timestamped file (CmMgrC<save time>) and deletes the old
         # one, so the filename is not an identity. The career's slot name and the manager's short
         # name ("E. Howe") sit at fixed offsets in the header and survive re-saves.
         slot_name = _fixed_string(header_bytes, 0x12, 32) or career_name
         manager_short = _fixed_string(header_bytes, 0xFA, 32)
         if slot_name and manager_short:
-            save_id = "cm:" + _slug(slot_name) + ":" + _slug(manager_short)
+            save_id = f"{edition.id_prefix}:{_slug(slot_name)}:{_slug(manager_short)}"
         else:
             save_id = Path(file_path).stem
         career_name = slot_name or career_name
 
         return SaveHeaderInfo(
+            game_version=edition.label,
+            game_date=game_date,
+            team_id=club_id,
             career_name=career_name,
             manager_name=manager_name,
             team_name=team_name,
@@ -378,7 +415,7 @@ class FbChunksParser(SaveParser):
 
                         current_bit_pos = (depth + 8 - start_bit) & 7
                         val &= (1 << depth) - 1
-                        value = val + RANGE_LOWS.get(table_short_name, {}).get(
+                        value = val + self.range_lows.get(table_short_name, {}).get(
                             field_name, 0
                         )
 
@@ -412,14 +449,20 @@ class FbChunksParser(SaveParser):
         # Read header info
         header = self.read_header(file_path)
 
+        edition = FC27 if header.game_version == FC27.label else FC26
+        self.range_lows = range_lows_for(edition)
+        payload = fc27.unpack(data) if edition is FC27 else data
+
         # Find and parse all embedded databases
-        databases = self._find_databases(data)
+        databases = self._find_databases(payload)
         logger.info(f"Found {len(databases)} embedded database(s)")
 
         all_tables: dict[str, list[dict]] = {}
         for db_data in databases:
             tables = self._read_database(db_data)
             all_tables.update(tables)
+        if edition is FC27:
+            fc27.rebuild_tables(data, payload, all_tables, header.team_id)
 
         logger.info(f"Extracted {len(all_tables)} table(s) total: {list(all_tables.keys())}")
 
@@ -431,17 +474,24 @@ class FbChunksParser(SaveParser):
 
         # Season leaderboards and the user's transfer ledger live outside the tables
         from fc_universe.parser.managers import read_leaderboards, read_transfer_ledger
+        leaderboards, ledger, player_stats = {}, [], []
         try:
-            leaderboards = read_leaderboards(data)
-            ledger = read_transfer_ledger(data)
+            if edition is not FC27:
+                leaderboards = read_leaderboards(payload)
+            ledger = read_transfer_ledger(payload)
         except Exception as e:
             logger.warning(f"Failed to read career blocks: {e}")
-            leaderboards, ledger = {}, []
+        if edition is FC27:
+            try:
+                player_stats = fc27.read_player_stats(payload)
+            except Exception as e:
+                logger.warning(f"Failed to read player stats: {e}")
 
         parsed = ParsedSaveData(
             header=header,
             raw_tables=all_tables,
             leaderboards=leaderboards,
+            player_stats=player_stats,
             transfer_ledger=ledger,
         )
 

@@ -10,20 +10,19 @@ sys.path.insert(0, str(Path(__file__).parent / 'src'))
 from fc_universe.config import settings
 from fc_universe.database import SessionLocal, create_tables
 from fc_universe.parser.fbchunks import FbChunksParser
+from fc_universe.services.career_admin import save_files
 from fc_universe.services.import_service import ImportService
 
 create_tables()
 print(f"Database: {settings.database_url}")
 
-save_files = [Path(p) for p in sys.argv[1:]] or sorted(
-    settings.save_directory.glob("CmMgrC*"), key=lambda p: p.stat().st_mtime
-)
-if not save_files:
+files = [Path(p) for p in sys.argv[1:]] or save_files()
+if not files:
     print("No save files found!")
     sys.exit(1)
 
 parser = FbChunksParser()
-for save_file in save_files:
+for save_file in files:
     print(f"Importing {save_file.name}...")
     db = SessionLocal()
     try:

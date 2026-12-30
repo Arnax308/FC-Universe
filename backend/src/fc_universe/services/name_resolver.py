@@ -11,7 +11,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-GENERATED_ID_START = 280000
+GENERATED_ID_START = 400000
 
 
 class NameResolver:
@@ -107,7 +107,7 @@ class NameResolver:
 
         1. editedplayernames (academy graduates and renamed players carry their name here)
         2. real players: master list / cache
-        3. generated players: DC names (ids 44000+) or FC 26's name dictionary
+        3. generated players: DC names (ids 44000+) or the game's name dictionary
         """
         def clean(s):
             s = (s or "").strip()
@@ -134,14 +134,21 @@ class NameResolver:
                 return name
 
         if game_id < GENERATED_ID_START:
-            return self.resolve_name(game_id, first_id, last_id, common_id, dc_names)
+            known = self.master_players.get(game_id) or self.name_cache.get(game_id)
+            if known:
+                return known
+            # A real player newer than our lists: read the name from the save like a regen's.
 
-        common = from_ids(common_id)[0]
-        if common:
+        real = game_id < GENERATED_ID_START
+        common, common_sure = from_ids(common_id)
+        if common and (common_sure or not real):
             return common
-        first, last = from_ids(first_id)[0], from_ids(last_id)[0]
+        (first, first_sure), (last, last_sure) = from_ids(first_id), from_ids(last_id)
+        if real:  # an actual person: "Zidane" or a number beats a guessed name
+            first, last = first if first_sure and last_sure else "", last if last_sure else ""
         name = f"{first} {last}".strip()
-        return re.sub(r"([a-z])([A-Z])", r"\1 \2", name) if name else f"Youth Player #{game_id}"
+        return re.sub(r"([a-z])([A-Z])", r"\1 \2", name) if name else (
+            f"Player #{game_id}" if game_id < GENERATED_ID_START else f"Youth Player #{game_id}")
 
     def resolve_name(self, game_id: int, first_id: int, last_id: int, common_id: int, dc_names: dict,
                      allow_network: bool = False) -> str:

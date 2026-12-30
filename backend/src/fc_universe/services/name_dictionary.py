@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 OLD_NAMES = Path(__file__).resolve().parents[4] / "parser_repo" / "fc-cm-web-parser-main" / "public" / "playernames.csv"
 EXACT_NAMES = DATA_DIR / "playernames_fc26.csv"
-GENERATED_PLAYER_ID_START = 280000
+GENERATED_PLAYER_ID_START = 400000
 
 
 def _read_csv(path: Path) -> dict[int, str]:
@@ -101,13 +101,14 @@ class NameDictionary:
                 continue
             guess = chain[-1][1] + (name_id - chain[-1][0]) if chain else name_id
             chain.append((name_id, min(cands, key=lambda c: abs(c - guess))))
-        tails, prev = [], [-1] * len(chain)
+        tails, tail_pos, prev = [], [], [-1] * len(chain)
         for k, (_, pos) in enumerate(chain):
-            j = bisect.bisect_left([chain[t][1] for t in tails], pos)
+            j = bisect.bisect_left(tail_pos, pos)
             if j == len(tails):
                 tails.append(k)
+                tail_pos.append(pos)
             else:
-                tails[j] = k
+                tails[j], tail_pos[j] = k, pos
             prev[k] = tails[j - 1] if j else -1
         seq, k = [], tails[-1] if tails else -1
         while k != -1:

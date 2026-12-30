@@ -21,12 +21,17 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'fc_universe.db').as_posix()}"
     team_id_offset: int = 1
 
-    # EA FC 26 Save File Location
+    # Where each game keeps its saves
     save_directory: Path = Path.home() / "AppData" / "Local" / "EA SPORTS FC 26" / "settings"
+    fc27_save_directory: Path = Path.home() / "AppData" / "Local" / "EA SPORTS FC 27" / "settings"
 
     # API
     api_prefix: str = "/api"
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173", "http://localhost:5174"]
+
+    @property
+    def save_directories(self) -> list[Path]:
+        return [self.save_directory, self.fc27_save_directory]
 
     model_config = {"env_prefix": "FC_UNIVERSE_", "env_file": str(BACKEND_DIR / ".env")}
 

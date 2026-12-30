@@ -37,8 +37,8 @@ def auto_sync_saves():
             from fc_universe.database import SessionLocal
             from fc_universe.services.career_admin import sync_save_folder
 
-            if not settings.save_directory.exists():
-                logger.info(f"Save directory not found: {settings.save_directory}")
+            if not any(d.exists() for d in settings.save_directories):
+                logger.info("No EA SPORTS FC save folder found")
                 return
             result = sync_save_folder(SessionLocal)
             logger.info(f"Save sync: {result}")
@@ -55,7 +55,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        description="API for FC Universe - EA Sports FC 26 Career Mode history tracking",
+        description="API for FC Universe - EA Sports FC 26 and FC 27 Career Mode history tracking",
     )
 
     app.add_middleware(

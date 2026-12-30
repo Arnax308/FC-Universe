@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 from fc_universe.api.common import club_brief, resolve_trophy_icon, season_label, trophy_dict, trophy_rows
 from fc_universe.database import get_db
 from fc_universe.models import (
-    Club, ClubSeasonStats, Competition, Player, PlayerCompetitionStats, PlayerSeasonStats, Season,
+    Career, Club, ClubSeasonStats, Competition, Player, PlayerCompetitionStats, PlayerSeasonStats, Season,
 )
-from fc_universe.services.awards import compute_awards
+from fc_universe.parser.editions import edition_for
+from fc_universe.services.awards import MIN_GAMES_SHARE, compute_awards
 
 router = APIRouter(tags=["stats"])
 
@@ -87,15 +88,22 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
     if gender is not None:
         lines = [ln for ln in lines if (players.get(ln[0]) and (players[ln[0]].gender or 0) == gender)]
 
+    most = max((ln[2]["appearances"] or 0 for ln in lines), default=0)
+
+    def eligible(ln, stat):  # a rating needs a fair share of games behind it
+        return ln[2].get(stat) and (stat != "avg_rating" or (ln[2]["appearances"] or 0) >= MIN_GAMES_SHARE * most)
+
     def board(stat):
-        ranked = sorted((ln for ln in lines if ln[2].get(stat)), key=lambda ln: (-ln[2][stat], ln[2].get("appearances") or 0))
+        ranked = sorted((ln for ln in lines if eligible(ln, stat)), key=lambda ln: (-ln[2][stat], ln[2].get("appearances") or 0))
         return [{"player": player_brief(players.get(pid)), "club": club_brief(clubs.get(cid)), **line}
                 for pid, cid, line in ranked[:limit]]
 
+    career = db.get(Career, career_id)
     return {
         "seasons": years,
         "season": season,
         "season_label": season_label(season),
+        "full_stats": edition_for(career.game_version if career else None).full_stats,
         "competitions": competitions,
         "competition": competition,
         "leaders": {stat: board(stat) for stat in ("goals", "assists", "clean_sheets", "avg_rating", "appearances")},
@@ -129,12 +137,26 @@ def _resolve_awards(db: Session, career_id: int, awards: dict[int, list[dict]]):
 @router.get("/careers/{career_id}/awards")
 def season_awards(career_id: int, db: Session = Depends(get_db)):
     """Ballon d'Or, Golden Boots, Golden Gloves and Players of the Season for finished seasons."""
-    return _resolve_awards(db, career_id, compute_awards(db, career_id))
+    return _cached_awards(db, career_id)
+
+
+_awards_cache: dict[int, tuple] = {}
+
+
+def _cached_awards(db: Session, career_id: int) -> list[dict]:
+    """Season awards, recomputed only when the career has been synced since."""
+    career = db.get(Career, career_id)
+    stamp = career.updated_at if career else None
+    hit = _awards_cache.get(career_id)
+    if not hit or hit[0] != stamp:
+        hit = (stamp, _resolve_awards(db, career_id, compute_awards(db, career_id)))
+        _awards_cache[career_id] = hit
+    return hit[1]
 
 
 def player_awards(db: Session, career_id: int, player_id: int) -> list[dict]:
     out = []
-    for season in _resolve_awards(db, career_id, compute_awards(db, career_id)):
+    for season in _cached_awards(db, career_id):
         for a in season["awards"]:
             if a["player"] and a["player"]["id"] == player_id:
                 out.append({"season_year": season["season_year"], "name": a["name"], "competition": a["competition"],
@@ -159,9 +181,11 @@ def club_seasons(career_id: int, club_id: int, db: Session = Depends(get_db)):
         if cs.season_id in seasons:
             tables[seasons[cs.season_id]] = {
                 "competition": comp.name if comp else None, "competition_id": comp.id if comp else None,
-                "position": cs.position, "played": cs.matches_played, "wins": cs.wins, "draws": cs.draws,
-                "losses": cs.losses, "goals_for": cs.goals_for, "goals_against": cs.goals_against,
-                "points": cs.points,
+                "position": cs.position,
+                # EA usually leaves only the final position; don't show its blanks as zeros
+                **{k: getattr(cs, c) if cs.matches_played else None for k, c in (
+                    ("played", "matches_played"), ("wins", "wins"), ("draws", "draws"), ("losses", "losses"),
+                    ("goals_for", "goals_for"), ("goals_against", "goals_against"), ("points", "points"))},
             }
 
     comp_rows = db.query(PlayerCompetitionStats).filter(

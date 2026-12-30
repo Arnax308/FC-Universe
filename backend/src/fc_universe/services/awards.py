@@ -1,23 +1,32 @@
 """Season awards computed from the stats FC Universe has tracked.
 
-The save's own award tables (career_playerawards) are empty in FC 26, so the Ballon d'Or,
+The save's own award tables (career_playerawards) are empty, so the Ballon d'Or,
 Golden Boots and Players of the Season are decided here from each completed season's numbers:
 
 * Golden Boot / Playmaker / Golden Glove - most league goals / assists / clean sheets.
-* Player of the Season (league) - best league average rating on EA's own rating table, which
-  already applies a minimum-appearances cut.
+* Player of the Season (league) - best league average rating among players with at least
+  40% of the games.
 * Club Player of the Season - best all-competition score at each club the user managed.
 * Ballon d'Or (and Ballon d'Or Féminin) - all-competition output plus rating plus team honours.
 """
 
 from collections import defaultdict
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from fc_universe.models import (
     Club, ManagerSeasonHistory, Player, PlayerCompetitionStats, PlayerSeasonStats, Season, TimelineEvent,
 )
 from fc_universe.services.competitions import honour_weight
+
+# Share of a competition's games a player needs before their average rating counts. FC 26's own
+# rating table applies such a cut; FC 27 lists everyone, including one-game wonders.
+MIN_GAMES_SHARE = 0.4
+
+# Plain columns rather than full objects: FC 27 has ~15,000 lines a season.
+STAT_COLUMNS = ("player_id", "season_id", "club_id", "comp_obj_id", "competition_name", "competition_type",
+                "appearances", "goals", "assists", "clean_sheets", "avg_rating")
 
 COMP_WEIGHT = {"league": 1.0, "continental": 1.3, "cup": 0.6}
 
@@ -56,19 +65,19 @@ def compute_awards(db: Session, career_id: int, years: list[int] | None = None) 
         return {}
     seasons = {s.id: s.year for s in db.query(Season).filter(Season.career_id == career_id, Season.year.in_(years))}
     rows = (
-        db.query(PlayerCompetitionStats)
+        db.query(*[getattr(PlayerCompetitionStats, c) for c in STAT_COLUMNS])
         .filter(PlayerCompetitionStats.career_id == career_id, PlayerCompetitionStats.season_id.in_(seasons))
         .all()
     )
     if not rows:
         return {}
-    player_ids = {r.player_id for r in rows}
-    players = {p.id: p for p in db.query(Player).filter(Player.id.in_(player_ids))}
+    listed = select(PlayerCompetitionStats.player_id).where(PlayerCompetitionStats.career_id == career_id)
+    players = {p.id: p for p in db.query(Player).filter(Player.id.in_(listed))}
 
     # Squad membership per season, so team honours count toward individual awards
     tenure = defaultdict(set)  # (player_id, year) -> {club ids incl. national team}
     for pss in db.query(PlayerSeasonStats).filter(
-        PlayerSeasonStats.player_id.in_(player_ids), PlayerSeasonStats.season_id.in_(seasons)
+        PlayerSeasonStats.player_id.in_(listed), PlayerSeasonStats.season_id.in_(seasons)
     ):
         y = seasons[pss.season_id]
         for cid in (pss.club_id, pss.national_team_id):
@@ -122,7 +131,8 @@ def compute_awards(db: Session, career_id: int, years: list[int] | None = None) 
                         **entry(ranked[0], getattr(ranked[0], field)),
                         "podium": [entry(r, getattr(r, field)) for r in ranked[:3]],
                     })
-            rated = sorted((r for r in comp_rows if r.avg_rating), key=lambda r: (-r.avg_rating, -_num(r.appearances)))
+            enough = MIN_GAMES_SHARE * max(_num(r.appearances) for r in comp_rows)
+            rated = sorted((r for r in comp_rows if r.avg_rating and _num(r.appearances) >= enough), key=lambda r: (-r.avg_rating, -_num(r.appearances)))
             if rated:
                 awards.append({
                     "key": f"player_of_season:{comp_obj}", "name": "Player of the Season", "scope": "league",

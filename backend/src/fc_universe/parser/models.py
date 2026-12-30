@@ -21,6 +21,8 @@ class SaveHeaderInfo(BaseModel):
     team_id: int | None = None
     file_path: str | None = None
     save_identifier: str | None = None
+    game_version: str = "FC 26"
+    game_date: int | None = None  # in-game date, yyyymmdd
 
 
 class ParsedPlayer(BaseModel):
@@ -114,4 +116,5 @@ class ParsedSaveData(BaseModel):
     raw_tables: dict[str, list[dict]] = {}  # All raw tables for exploration
     # From the serialized career blocks (see parser/managers.py)
     leaderboards: dict[int, dict[int, list[tuple[int, int, int]]]] = {}
+    player_stats: list[dict] = []  # every player's lines (FC 27)
     transfer_ledger: list[dict] = []

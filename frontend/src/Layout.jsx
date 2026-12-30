@@ -96,7 +96,7 @@ function CareerSwitcher({ careers, career, onSelect }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-head text-lg font-extrabold uppercase italic leading-tight">{c.name}</span>
                   <span className="block truncate text-xs text-chalk-dim">
-                    {c.manager_name} · {c.team_name}{c.save_exists === false ? ' · save deleted' : ''}
+                    {c.game_version} · {c.manager_name} · {c.team_name}{c.save_exists === false ? ' · save deleted' : ''}
                   </span>
                 </span>
                 {c.is_preserved && <Icon name="all_inclusive" className="text-flood" />}

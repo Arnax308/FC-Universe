@@ -23,7 +23,7 @@ if not exist "%VENV_PY%" (
 )
 
 rem ---- 2. Backend packages (re-installed only when something is missing) ----
-"%VENV_PY%" -c "import fastapi, uvicorn, sqlalchemy, pydantic_settings, httpx" >nul 2>nul
+"%VENV_PY%" -c "import fastapi, uvicorn, sqlalchemy, pydantic_settings, httpx, zstandard" >nul 2>nul
 if errorlevel 1 (
     echo [setup] Installing backend packages, this can take a minute ...
     "%VENV_PY%" -m pip install --quiet --upgrade pip

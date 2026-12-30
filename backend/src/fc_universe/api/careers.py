@@ -15,33 +15,25 @@ from fc_universe.schemas.common import APIResponse
 from fc_universe.schemas.career import CareerOut
 from fc_universe.parser.fbchunks import FbChunksParser, apply_team_offset_overrides
 from fc_universe.services.import_service import ImportService
-from fc_universe.services.career_admin import delete_career, save_exists, sync_save_folder
+from fc_universe.services.career_admin import delete_career, save_exists, save_files, sync_save_folder
 
 router = APIRouter(tags=["careers"])
-
-
-def _managed_club_ids(db: Session, career: Career) -> list[int]:
-    """Database ids of every club this career's manager has coached."""
-    game_ids = {
-        gid for (gid,) in db.query(ManagerSeasonHistory.club_game_id)
-        .filter(ManagerSeasonHistory.career_id == career.id)
-    }
-    if career.team_id is not None:
-        game_ids.add(career.team_id)
-    if not game_ids:
-        return []
-    return [cid for (cid,) in db.query(Club.id).filter(Club.career_id == career.id, Club.game_id.in_(game_ids))]
 
 
 def _career_out(db: Session, career: Career) -> dict:
     years = [y for (y,) in db.query(Season.year).filter(Season.career_id == career.id)]
     start, end = (min(years), max(years)) if years else (None, None)
-    club_ids = _managed_club_ids(db, career)
-    trophies = db.query(func.count(TimelineEvent.id)).filter(
-        TimelineEvent.career_id == career.id,
-        TimelineEvent.event_type.in_(TROPHY_EVENT_TYPES),
-        TimelineEvent.related_club_id.in_(club_ids),
-    ).scalar() if club_ids else 0
+    # Only titles won while the manager was at the club, as on the Legacy page
+    in_charge = {
+        (club_id, season_id) for club_id, season_id in
+        db.query(ManagerSeasonHistory.club_id, ManagerSeasonHistory.season_id)
+        .filter(ManagerSeasonHistory.career_id == career.id)
+    }
+    trophies = sum(
+        won in in_charge for won in
+        db.query(TimelineEvent.related_club_id, TimelineEvent.season_id).filter(
+            TimelineEvent.career_id == career.id, TimelineEvent.event_type.in_(TROPHY_EVENT_TYPES)).tuples()
+    )
     seasons = (end - start + 1) if years else 0
     return {
         "id": career.id,
@@ -81,8 +73,8 @@ def sync_all_saves():
     (unless kept forever)."""
     from fc_universe.database import SessionLocal
 
-    if not settings.save_directory.exists():
-        raise HTTPException(status_code=400, detail=f"Save folder not found: {settings.save_directory}")
+    if not any(d.exists() for d in settings.save_directories):
+        raise HTTPException(status_code=400, detail="No EA SPORTS FC 26 or FC 27 save folder found")
     return {"success": True, "data": sync_save_folder(SessionLocal)}
 
 
@@ -111,15 +103,11 @@ def remove_career(career_id: int, db: Session = Depends(get_db)):
 
 @router.get("/careers/local-saves")
 def list_local_saves(db: Session = Depends(get_db)):
-    """Scan the EA FC save folder and list career saves."""
-    save_dir = settings.save_directory
-    if not save_dir.exists():
-        return {"success": True, "data": []}
-
+    """Scan the FC 26 and FC 27 save folders and list career saves."""
     imported_ids = {sid for (sid,) in db.query(Career.save_identifier)}
     parser = FbChunksParser()
     saves = []
-    for file in save_dir.glob("CmMgrC*"):
+    for file in save_files():
         try:
             stat = file.stat()
             header = parser.read_header(file)
@@ -130,6 +118,7 @@ def list_local_saves(db: Session = Depends(get_db)):
                 "size_kb": round(stat.st_size / 1024, 1),
                 "imported": header.save_identifier in imported_ids,
                 "save_identifier": header.save_identifier,
+                "game_version": header.game_version,
                 "name": header.career_name,
                 "manager_name": header.manager_name,
                 "team_name": header.team_name,
@@ -184,8 +173,8 @@ def get_career_summary(career_id: int, db: Session = Depends(get_db)):
 def import_save_file(file_path: str, team_offset: int | None = None, db: Session = Depends(get_db)):
     """Parse and import an EA FC save file from the configured save folder."""
     path = Path(file_path).resolve()
-    if not path.is_relative_to(settings.save_directory.resolve()):
-        raise HTTPException(status_code=400, detail=f"Saves must live in {settings.save_directory}")
+    if not any(path.is_relative_to(d.resolve()) for d in settings.save_directories):
+        raise HTTPException(status_code=400, detail="Saves must live in the FC 26 or FC 27 settings folder")
     if not path.is_file():
         raise HTTPException(status_code=400, detail=f"File not found: {file_path}")
 

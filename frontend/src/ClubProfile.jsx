@@ -168,7 +168,7 @@ function SeasonHistory({ careerId, clubId }) {
                             ))}
                           </tbody>
                         </table>
-                        <p className="mt-2 text-xs text-chalk-dim">Players who made EA’s competition leaderboards that season.</p>
+                        <p className="mt-2 text-xs text-chalk-dim">Everyone the game kept numbers for that season (FC 26 only keeps each competition’s top 20s).</p>
                       </div>
                     ) : <p className="text-chalk-dim">No player numbers were tracked for this season.</p>}
                   </div>
@@ -179,7 +179,7 @@ function SeasonHistory({ careerId, clubId }) {
         </div>
       ) : (
         <EmptyState icon="calendar_month" title="No seasons on file yet">
-          Seasons are recorded each time you sync the save — FC 26 itself forgets them.
+          Seasons are recorded each time you sync the save — the game itself forgets them.
         </EmptyState>
       )}
     </Async>

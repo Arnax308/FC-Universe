@@ -15,6 +15,7 @@ import threading
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from fc_universe.models import (
@@ -31,6 +32,7 @@ from fc_universe.models import (
     Award,
     ManagerSeasonHistory,
 )
+from fc_universe.parser.editions import FC26, edition_for
 from fc_universe.parser.models import ParsedSaveData
 from fc_universe.services.career_stats import CareerStatsMixin, game_date_from
 from fc_universe.services.competitions import (
@@ -43,20 +45,23 @@ logger = logging.getLogger(__name__)
 
 _import_lock = threading.Lock()
 
-# Season 1 of every FC 26 career is 2025/26 (season numbers in the save are 1-based).
+# Raise when an import would now read a save differently, so synced careers are read again once.
+IMPORT_VERSION = 2
+
+# Season 1 of every FC 26 career is 2025/26, of FC 27 2026/27 (season numbers in the save are 1-based).
 BASE_SEASON_YEAR = 2025
 # EA stores dates as days since the start of the Gregorian calendar.
 EA_EPOCH = date(1582, 10, 14)
 FREE_AGENTS_TEAM_ID = 111592
-GENERATED_PLAYER_ID_START = 280000
+NEW_PLAYER_ID_START = 280000  # above this, names come from the save rather than our lists
+GENERATED_PLAYER_ID_START = 400000  # regens and academy players (EA starts them at 460000)
 
 POSITION_CODE_MAP = {
     0: "GK", 3: "RB", 5: "CB", 7: "LB", 10: "CDM", 12: "RM",
     14: "CM", 16: "LM", 18: "CAM", 23: "RW", 25: "ST", 27: "LW",
 }
 
-# Cup competitions are addressed by "compobjid" in competition progress (NgwF) and leaderboards.
-CUP_COMPETITIONS = known_cups()
+
 
 PLAYER_AWARDS = {
     0: "Player of the Month",
@@ -85,9 +90,9 @@ PLAYER_ATTRIBUTES = {
 }
 
 
-def season_year(season_number: int | None) -> int:
+def season_year(season_number: int | None, base_year: int = BASE_SEASON_YEAR) -> int:
     """Calendar year a season starts in (season 1 -> 2025 for 2025/26)."""
-    return BASE_SEASON_YEAR + max(int(season_number or 1), 1) - 1
+    return base_year + max(int(season_number or 1), 1) - 1
 
 
 def ea_date_year(days: int | None) -> int | None:
@@ -134,7 +139,9 @@ def player_display_name(player) -> str:
 class ImportService(CareerStatsMixin):
     def __init__(self, db: Session):
         self.db = db
+        self.edition = FC26
         self.base_year = BASE_SEASON_YEAR
+        self.cup_competitions = known_cups()
 
     def import_save(self, parsed_data: ParsedSaveData) -> Career:
         """Import a parsed save file into the database as a single transaction."""
@@ -164,6 +171,10 @@ class ImportService(CareerStatsMixin):
         raw = parsed_data.raw_tables
         header = parsed_data.header
 
+        self.edition = edition_for(header.game_version)
+        self.base_year = self.edition.base_year
+        self.cup_competitions = known_cups(self.edition.key)
+
         # 1. Career. Older versions keyed careers by save filename, which EA changes on every
         # save; adopt such a career when it points at this very file.
         career = self.db.query(Career).filter(Career.save_identifier == header.save_identifier).first()
@@ -178,6 +189,7 @@ class ImportService(CareerStatsMixin):
             career = Career(
                 name=header.career_name,
                 save_identifier=header.save_identifier,
+                game_version=self.edition.label,
                 manager_name=header.manager_name,
                 team_name=header.team_name,
                 team_id=header.team_id,
@@ -189,6 +201,7 @@ class ImportService(CareerStatsMixin):
             logger.info(f"Updating existing career: {career.name}")
             career.save_file_path = header.file_path
             career.updated_at = datetime.utcnow()  # marks when this save was last synced
+        career.import_version = IMPORT_VERSION
         self.career = career
         self._event_keys = {
             k for (k,) in self.db.query(TimelineEvent.event_key).filter(
@@ -212,7 +225,7 @@ class ImportService(CareerStatsMixin):
                 comp.name, comp.type = name, c_type
             return comp
 
-        for c_id, (c_name, c_type) in CUP_COMPETITIONS.items():
+        for c_id, (c_name, c_type) in self.cup_competitions.items():
             upsert_comp(c_id, c_name, c_type)
         # National-team groupings sit in the leagues table too; they have no real table.
         self.international_leagues = {
@@ -228,8 +241,8 @@ class ImportService(CareerStatsMixin):
 
         # Competition-progress rows reference the user's league by its compobjid, and name other
         # competitions by asset id ("C223" = Champions League).
-        compobj_to_comp = {c_id: comps[c_id] for c_id in CUP_COMPETITIONS}
-        compobj_assets = dict(COMPOBJ_ASSETS)
+        compobj_to_comp = {c_id: comps[c_id] for c_id in self.cup_competitions}
+        compobj_assets = dict(COMPOBJ_ASSETS[self.edition.key])
         for p in raw.get("NgwF", []):
             c_obj, asset = p.get("OvfW"), asset_from_shortname(p.get("GFQY"))  # compobjid, compshortname
             if c_obj is not None and asset in ASSET_COMPETITIONS and c_obj not in compobj_to_comp:
@@ -245,9 +258,9 @@ class ImportService(CareerStatsMixin):
         current_number = user_row.get("CXJt") or max(  # seasoncount
             [h.get("vojK") or 0 for h in history_rows] + [1]
         )
-        current_year = season_year(current_number)
+        current_year = season_year(current_number, self.base_year)
         seasons = {s.year: s for s in self.db.query(Season).filter(Season.career_id == career.id)}
-        for yr in range(BASE_SEASON_YEAR, current_year + 1):
+        for yr in range(self.base_year, current_year + 1):
             season = seasons.get(yr)
             if not season:
                 season = Season(career_id=career.id, year=yr)
@@ -266,10 +279,10 @@ class ImportService(CareerStatsMixin):
             )
 
         def season_for(number):
-            return seasons.get(season_year(number))
+            return seasons.get(season_year(number, self.base_year))
 
         self.seasons, self.current_year, self.history_rows = seasons, current_year, history_rows
-        self.game_date = game_date_from(raw, current_year)
+        self.game_date = header.game_date or game_date_from(raw, current_year)
         # Matches the user's team has played so far this season (all competitions)
         self.user_games_now = sum(
             h.get("NJUU") or 0 for h in history_rows if h.get("vojK") == current_number  # games_played
@@ -423,7 +436,7 @@ class ImportService(CareerStatsMixin):
         self.db.flush()
 
         # 12. Per-competition season stats (goals, assists, clean sheets...) and transfer fees
-        self._ingest_leaderboards(parsed_data.leaderboards)
+        self._ingest_leaderboards(parsed_data.leaderboards, parsed_data.player_stats)
         self._recompute_season_totals()
         self._import_transfer_ledger(parsed_data.transfer_ledger)
         self.db.flush()
@@ -441,7 +454,7 @@ class ImportService(CareerStatsMixin):
         trophy cabinets."""
         if not (comp and club and season):
             return
-        relevant = (major or is_user_club or comp.game_id in TOP_5_LEAGUES or comp.game_id in CUP_COMPETITIONS
+        relevant = (major or is_user_club or comp.game_id in TOP_5_LEAGUES or comp.game_id in self.cup_competitions
                     or comp.game_id in self.managed_leagues
                     or comp.game_id - SYNTHETIC_BASE in ASSET_COMPETITIONS
                     or comp.game_id - SYNTHETIC_BASE in INTERNATIONAL)
@@ -533,6 +546,7 @@ class ImportService(CareerStatsMixin):
         players = {p.game_id: p for p in self.db.query(Player).filter(Player.career_id == career.id)}
         user_club = clubs.get(career.team_id)
         pending_transfers = []
+        new_players = []
         renamed = {}  # player id -> (old name, new name)
 
         for p in raw_players:
@@ -545,7 +559,7 @@ class ImportService(CareerStatsMixin):
             # re-read every sync (their names only live in this save).
             name_str = existing.known_name if existing else None
             edit = edited.get(game_id)
-            if (edit or game_id >= GENERATED_PLAYER_ID_START or not name_str
+            if (edit or game_id >= NEW_PLAYER_ID_START or not name_str
                     or name_str.startswith(("Player #", "Youth Player #"))):
                 name_str = name_resolver.resolve_player(
                     game_id, p.get("tHlO"), p.get("QCfa"), p.get("HDYx"), dc_names, edit, dictionary,
@@ -605,13 +619,18 @@ class ImportService(CareerStatsMixin):
             if existing:
                 if existing.known_name and existing.known_name != name_str:
                     renamed[existing.id] = (existing.known_name, name_str)
+                current = existing.__dict__
                 for k, v in data.items():
-                    setattr(existing, k, v)
+                    if k not in current or current[k] != v:  # most values don't change between syncs
+                        setattr(existing, k, v)
             else:
-                player = Player(career_id=career.id, game_id=game_id, first_name="", last_name="", **data)
-                self.db.add(player)
-                players[game_id] = player
+                new_players.append(dict(career_id=career.id, game_id=game_id, first_name="", last_name="", **data))
         self.db.flush()
+        if new_players:  # 20,000+ on a first import, so insert in bulk and read the ids back
+            self.db.execute(insert(Player), new_players)
+            for player in self.db.query(Player).filter(
+                    Player.career_id == career.id, Player.id > max((p.id for p in players.values()), default=0)):
+                players[player.game_id] = player
 
         # Stories written under a player's old (misread) name get the corrected one
         if renamed:
@@ -748,6 +767,7 @@ class ImportService(CareerStatsMixin):
         the leaderboards later in the import."""
         players = getattr(self, "_players", {})
         self.player_club_ids = {}
+        new_rows = []
         if not players:
             return
         existing = {
@@ -760,13 +780,16 @@ class ImportService(CareerStatsMixin):
                 continue
             club = clubs.get(link.get("mCXg"))
             nation = clubs.get(self.national_links.get(game_id))
+            club_id, nation_id = club.id if club else None, nation.id if nation else None
             stats = existing.get(player.id)
             if not stats:
-                stats = PlayerSeasonStats(player_id=player.id, season_id=active_season.id)
-                self.db.add(stats)
-            stats.club_id = club.id if club else None
-            stats.national_team_id = nation.id if nation else None
-            self.player_club_ids[player.id] = stats.club_id
+                new_rows.append(dict(player_id=player.id, season_id=active_season.id,
+                                     club_id=club_id, national_team_id=nation_id))
+            elif (stats.club_id, stats.national_team_id) != (club_id, nation_id):
+                stats.club_id, stats.national_team_id = club_id, nation_id
+            self.player_club_ids[player.id] = club_id
+        if new_rows:
+            self.db.execute(insert(PlayerSeasonStats), new_rows)
 
     # ------------------------------------------------------------------ managers
 

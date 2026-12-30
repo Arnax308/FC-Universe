@@ -23,11 +23,16 @@ from fc_universe.models import (
 logger = logging.getLogger(__name__)
 
 
-def save_files(save_dir: Path | None = None) -> list[Path]:
-    save_dir = save_dir or settings.save_directory
-    if not save_dir.exists():
-        return []
-    return sorted(save_dir.glob("CmMgrC*"), key=lambda p: p.stat().st_mtime)
+def is_career_save(path: Path) -> bool:
+    """Manager careers are CmMgrC<time>, and in FC 27 also CmMgrL<time>."""
+    return path.is_file() and path.name[:6] in ("CmMgrC", "CmMgrL") and not path.suffix
+
+
+def save_files(save_dirs: list[Path] | None = None) -> list[Path]:
+    """Manager career saves of every supported game, oldest first."""
+    files = [f for d in (save_dirs or settings.save_directories) if d.exists()
+             for f in d.glob("CmMgr*") if is_career_save(f)]
+    return sorted(files, key=lambda p: p.stat().st_mtime)
 
 
 def live_identities(files: list[Path]) -> dict[str, Path]:
@@ -72,27 +77,30 @@ def delete_career(db: Session, career: Career) -> None:
     db.query(Career).filter(Career.id == cid).delete(synchronize_session=False)
 
 
-def prune_missing(db: Session, identities: dict[str, Path], files_found: bool) -> list[str]:
+def prune_missing(db: Session, identities: dict[str, Path], folders: set[Path]) -> list[str]:
     """Delete careers whose save is gone, unless kept forever. Returns removed career names.
 
-    Nothing is removed when the save folder looks empty or unreadable, so a missing drive or a
-    moved folder never wipes the database.
+    ``folders`` are the save folders that hold at least one career. A career whose own folder
+    isn't among them is left alone, so uninstalling one game or a missing drive never wipes
+    that game's history.
     """
-    if not files_found:
+    if not folders:
         return []
     careers = db.query(Career).all()
     live = {
-        c.id: ((c.name or "").lower(), (c.manager_name or "").lower())
+        c.id: (c.game_version, (c.name or "").lower(), (c.manager_name or "").lower())
         for c in careers if save_exists(c, identities)
     }
     removed = []
     for career in careers:
         if career.is_preserved or career.id in live:
             continue
+        if not career.save_file_path or Path(career.save_file_path).parent not in folders:
+            continue
         if career.is_preserved is None:
             # Imported before "keep forever" existed: only drop it when it is an older copy of a
             # career that is still live; otherwise the user decides.
-            key = ((career.name or "").lower(), (career.manager_name or "").lower())
+            key = (career.game_version, (career.name or "").lower(), (career.manager_name or "").lower())
             if key not in live.values():
                 continue
         logger.info(f"Save for career {career.id} ('{career.name}') is gone; removing it")
@@ -107,7 +115,7 @@ def sync_save_folder(db_factory) -> dict:
     """Import every save that is new or changed since its last import, then prune careers whose
     save no longer exists. Imports are idempotent, so this is always safe to run."""
     from fc_universe.parser.fbchunks import FbChunksParser, apply_team_offset_overrides
-    from fc_universe.services.import_service import ImportService
+    from fc_universe.services.import_service import IMPORT_VERSION, ImportService
 
     files = save_files()
     identities = live_identities(files)
@@ -119,7 +127,8 @@ def sync_save_folder(db_factory) -> dict:
         try:
             career = db.query(Career).filter(Career.save_identifier == save_id).first()
             modified = datetime.utcfromtimestamp(save_file.stat().st_mtime)
-            if career and career.updated_at and career.updated_at >= modified:
+            if (career and career.updated_at and career.updated_at >= modified
+                    and (career.import_version or 0) >= IMPORT_VERSION):
                 if career.save_file_path != str(save_file):
                     career.save_file_path = str(save_file)
                     db.commit()
@@ -135,7 +144,7 @@ def sync_save_folder(db_factory) -> dict:
 
     db = db_factory()
     try:
-        removed = prune_missing(db, identities, files_found=bool(files) and not failed)
+        removed = prune_missing(db, identities, folders=set() if failed else {f.parent for f in files})
     finally:
         db.close()
     return {"synced": synced, "failed": failed, "removed": removed}

@@ -3,8 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from fc_universe.api.common import BASE_SEASON_YEAR, club_brief, season_label, trophy_dict, trophy_rows
+from fc_universe.api.common import club_brief, season_label, trophy_dict, trophy_rows
 from fc_universe.database import get_db
+from fc_universe.parser.editions import edition_for
 from fc_universe.models import Award, Career, Club, Competition, ManagerSeasonHistory, Season
 
 router = APIRouter(tags=["career_profile"])
@@ -18,8 +19,9 @@ def get_career_profile(career_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Career not found")
 
     years = [y for (y,) in db.query(Season.year).filter(Season.career_id == career_id)]
-    start_year = min(years) if years else BASE_SEASON_YEAR
-    end_year = max(years) if years else BASE_SEASON_YEAR
+    base_year = edition_for(career.game_version).base_year
+    start_year = min(years) if years else base_year
+    end_year = max(years) if years else base_year
 
     history = (
         db.query(ManagerSeasonHistory)
@@ -38,7 +40,7 @@ def get_career_profile(career_id: int, db: Session = Depends(get_db)):
     # Consecutive seasons at the same club form one tenure.
     tenures = []
     for h in history:
-        year = BASE_SEASON_YEAR + (h.season_number or 1) - 1
+        year = base_year + (h.season_number or 1) - 1
         if not tenures or tenures[-1]["club_game_id"] != h.club_game_id:
             club = clubs.get(h.club_game_id)
             tenures.append({
