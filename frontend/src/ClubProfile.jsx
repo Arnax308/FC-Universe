@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
-import { useApi } from './lib/api'
-import { formatFee, formatMoney, ordinal, POSITION_GROUP, surname } from './lib/format'
+import { qs, useApi } from './lib/api'
+import { formatFee, formatMoney, ordinal, POSITION_GROUP, seasonLabel, surname } from './lib/format'
 import { LowerThird, PitchLines, PlayerRow, ThemeScope } from './components/broadcast'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
-import { Async, EmptyState, Icon, RatingBadge, SectionBanner, StatTile, Tabs } from './components/ui'
+import { MatchList } from './components/matches'
+import { Async, EmptyState, Icon, PillGroup, RatingBadge, SectionBanner, StatTile, Tabs } from './components/ui'
 
 const FORMATION = [
   { group: 'att', count: 3 },
@@ -83,6 +84,72 @@ function LeagueTable({ careerId, competitionId, clubId }) {
               )
             })}
           </ol>
+        </div>
+      )}
+    </Async>
+  )
+}
+
+function Matches({ careerId, clubId }) {
+  const [season, setSeason] = useState(null)
+  const state = useApi(`/careers/${careerId}/clubs/${clubId}/fixtures${qs({ season })}`)
+  return (
+    <Async state={state} loadingLabel="Checking the calendar">
+      {(data) => {
+        if (!data.fixtures.length) return <EmptyState icon="event" title="No matches on file">The game only stores matches for leagues and cups it simulates in full.</EmptyState>
+        const played = data.fixtures.filter((f) => f.status).reverse()
+        const next = data.fixtures.filter((f) => !f.status)
+        return (
+          <div>
+            <div className="mb-5"><PillGroup label="Season" value={data.season} onChange={setSeason} options={data.seasons.map((y) => ({ value: y, label: seasonLabel(y) }))} /></div>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
+              {played.length > 0 && <div><SectionBanner title="Results" color="pitch" /><MatchList fixtures={played} clubId={clubId} competition /></div>}
+              {next.length > 0 && <div><SectionBanner title="To play" color="cyan" /><MatchList fixtures={next} clubId={clubId} competition /></div>}
+            </div>
+          </div>
+        )
+      }}
+    </Async>
+  )
+}
+
+const VERDICT = { won: 'bg-flood text-night', in: 'bg-pitch text-night', out: 'bg-derby text-chalk' }
+
+function Europe({ careerId, clubId, name }) {
+  const state = useApi(`/careers/${careerId}/clubs/${clubId}/fixtures`)
+  const [open, setOpen] = useState(null)
+  return (
+    <Async state={state} loadingLabel="Digging out the passports">
+      {({ europe, europe_totals: t }) => !europe.length ? (
+        <EmptyState icon="public" title="No European nights on file">{name} haven’t played in Europe in any season you’ve synced.</EmptyState>
+      ) : (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile label="Campaigns" value={europe.length} color="cyan" icon="public" />
+            <StatTile label="Titles" value={t.titles} color="flood" icon="trophy" />
+            <StatTile label="Won · drew · lost" value={t.played ? `${t.wins}·${t.draws}·${t.losses}` : '—'} color="pitch" icon="scoreboard" />
+            <StatTile label="Win rate" value={t.played ? `${Math.round((100 * t.wins) / t.played)}%` : '—'} sub={t.played ? `${t.goals_for} scored, ${t.goals_against} conceded` : 'No matches played yet'} color="violet" icon="percent" />
+          </div>
+          {europe.map((e) => {
+            const key = `${e.season_year}-${e.competition}`
+            const expanded = open === key
+            return (
+              <section key={key} className="panel overflow-hidden">
+                <button type="button" aria-expanded={expanded} disabled={!e.fixtures.length} onClick={() => setOpen(expanded ? null : key)}
+                  className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left enabled:hover:bg-white/5">
+                  <TrophyImage src={e.icon} name={e.competition} className="h-10 w-10" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-head text-lg font-extrabold uppercase italic leading-tight">{e.competition}</span>
+                    <span className="num text-chalk-dim">{e.season_label}</span>
+                  </span>
+                  {e.played > 0 && <span className="num text-sm text-chalk-dim">{e.wins}W {e.draws}D {e.losses}L · {e.goals_for}–{e.goals_against}</span>}
+                  <span className={`chip ${VERDICT[e.state]}`}>{e.verdict}</span>
+                  {e.fixtures.length > 0 && <Icon name={expanded ? 'expand_less' : 'expand_more'} className="text-2xl text-chalk-dim" />}
+                </button>
+                {expanded && <div className="border-t border-white/10 p-4"><MatchList fixtures={e.fixtures} clubId={clubId} /></div>}
+              </section>
+            )
+          })}
         </div>
       )}
     </Async>
@@ -225,6 +292,8 @@ function Club({ club, careerId }) {
         tabs={[
           { id: 'overview', label: 'Overview', icon: 'dashboard' },
           { id: 'squad', label: 'Squad', icon: 'groups' },
+          { id: 'matches', label: 'Matches', icon: 'event' },
+          { id: 'europe', label: 'Europe', icon: 'public' },
           { id: 'seasons', label: 'Seasons', icon: 'calendar_month' },
           { id: 'table', label: 'Table', icon: 'leaderboard' },
           { id: 'honours', label: 'Honours', icon: 'trophy' },
@@ -275,6 +344,10 @@ function Club({ club, careerId }) {
             ) : <EmptyState icon="groups" title="No registered players" />}
           </Async>
         )}
+
+        {tab === 'matches' && <Matches careerId={careerId} clubId={club.id} />}
+
+        {tab === 'europe' && <Europe careerId={careerId} clubId={club.id} name={club.name} />}
 
         {tab === 'seasons' && <SeasonHistory careerId={careerId} clubId={club.id} />}
 

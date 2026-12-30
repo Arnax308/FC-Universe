@@ -13,6 +13,7 @@ from fc_universe.models import (
 )
 from fc_universe.schemas.common import APIResponse
 from fc_universe.schemas.career import CareerOut
+from fc_universe.parser.editions import EDITIONS
 from fc_universe.parser.fbchunks import FbChunksParser, apply_team_offset_overrides
 from fc_universe.services.import_service import ImportService
 from fc_universe.services.career_admin import delete_career, save_exists, save_files, sync_save_folder
@@ -53,6 +54,7 @@ def _career_out(db: Session, career: Career) -> dict:
         "trophies_count": trophies,
         "team": club_brief(user_club(db, career)),
         "is_preserved": career.is_preserved,
+        "is_tracked": career.is_tracked is not False,
         "save_exists": save_exists(career),
     }
 
@@ -62,8 +64,9 @@ def list_careers(skip: int = 0, limit: int = 100, db: Session = Depends(get_db))
     """List all imported careers, most recently imported first."""
     careers = db.query(Career).order_by(Career.updated_at.desc()).offset(skip).limit(limit).all()
     data = [_career_out(db, c) for c in careers]
-    if data:
-        data[0]["is_last_played"] = True
+    latest = next((c for c in data if c["is_tracked"]), None)
+    if latest:
+        latest["is_last_played"] = True
     return {"success": True, "data": data}
 
 
@@ -78,14 +81,38 @@ def sync_all_saves():
     return {"success": True, "data": sync_save_folder(SessionLocal)}
 
 
+@router.get("/games")
+def list_games(db: Session = Depends(get_db)):
+    """Every EA FC game the app reads, newest first, with how many careers it has here."""
+    counts = dict(db.query(Career.game_version, func.count(Career.id)).group_by(Career.game_version))
+    return {"success": True, "data": [
+        {"key": e.key, "label": e.label, "careers": counts.get(e.label, 0)} for e in reversed(EDITIONS)]}
+
+
+@router.post("/careers/{career_id}/track", response_model=APIResponse[CareerOut])
+def track_career(career_id: int, tracked: bool = True, db: Session = Depends(get_db)):
+    """Stop reading a career's save (its history stays), or start again."""
+    career = db.get(Career, career_id)
+    if not career:
+        raise HTTPException(status_code=404, detail="Career not found")
+    values = {"is_tracked": tracked, "updated_at": career.updated_at}
+    if tracked:
+        values["import_version"] = 0  # catch up on the next sync
+    db.query(Career).filter(Career.id == career_id).update(values)  # not a sync: keep updated_at
+    db.commit()
+    db.refresh(career)
+    return {"success": True, "data": _career_out(db, career)}
+
+
 @router.post("/careers/{career_id}/preserve", response_model=APIResponse[CareerOut])
 def preserve_career(career_id: int, keep: bool = True, db: Session = Depends(get_db)):
     """Keep a career forever (it survives its save being deleted), or stop keeping it."""
     career = db.get(Career, career_id)
     if not career:
         raise HTTPException(status_code=404, detail="Career not found")
-    career.is_preserved = keep
+    db.query(Career).filter(Career.id == career_id).update({"is_preserved": keep, "updated_at": career.updated_at})
     db.commit()
+    db.refresh(career)
     return {"success": True, "data": _career_out(db, career)}
 
 
@@ -177,6 +204,11 @@ def import_save_file(file_path: str, team_offset: int | None = None, db: Session
         raise HTTPException(status_code=400, detail="Saves must live in the FC 26 or FC 27 settings folder")
     if not path.is_file():
         raise HTTPException(status_code=400, detail=f"File not found: {file_path}")
+
+    untracked = db.query(Career).filter(Career.save_identifier == FbChunksParser().read_header(path).save_identifier,
+                                        Career.is_tracked.is_(False)).first()
+    if untracked:
+        raise HTTPException(status_code=409, detail=f"“{untracked.name}” isn't tracked. Track it again to sync it.")
 
     try:
         if team_offset is not None:

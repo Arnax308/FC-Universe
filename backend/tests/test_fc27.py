@@ -125,10 +125,10 @@ def test_one_games_empty_folder_never_removes_its_careers(monkeypatch):
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine)()
     f26, f27 = Path("C:/none/26"), Path("C:/none/27")
-    for name, version, folder, keep in (("Old", "FC 26", f26, False), ("Gone", "FC 27", f27, False), ("Kept", "FC 27", f27, True)):
-        db.add(Career(name=name, save_identifier=name, game_version=version, manager_name="M", is_preserved=keep,
+    for name, version, folder, keep in (("Old", "FC 26", f26, False), ("Gone", "FC 27", f27, False), ("Kept", "FC 27", f27, True), ("Untracked", "FC 27", f27, False)):
+        db.add(Career(name=name, save_identifier=name, game_version=version, manager_name="M", is_preserved=keep, is_tracked=name != "Untracked",
                       save_file_path=str(folder / name), updated_at=datetime(2026, 1, 1)))
     db.commit()
     assert career_admin.prune_missing(db, {}, set()) == []
     assert career_admin.prune_missing(db, {}, {f27}) == ["Gone"]  # FC 26 uninstalled: "Old" stays
-    assert {c.name for c in db.query(Career)} == {"Old", "Kept"}
+    assert {c.name for c in db.query(Career)} == {"Old", "Kept", "Untracked"}

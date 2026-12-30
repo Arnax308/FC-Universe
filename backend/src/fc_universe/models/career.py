@@ -26,6 +26,8 @@ class Career(Base):
     team_name: Mapped[str | None] = mapped_column(String(100))
     team_id: Mapped[int | None] = mapped_column(Integer)
     save_file_path: Mapped[str | None] = mapped_column(Text)
+    # False = the user stopped tracking it: its save is not read until they track it again
+    is_tracked: Mapped[bool | None] = mapped_column(Boolean, default=True)
     # Importer that last read the save; an older one means it is worth reading again
     import_version: Mapped[int | None] = mapped_column(Integer)
     # Kept forever by the user. Careers that aren't kept are removed once their save is gone.

@@ -198,7 +198,7 @@ function Tables({ careerId, myClubId }) {
     <Async state={state} loadingLabel="Printing the tables">
       {(t) => !t.seasons.length ? (
         <EmptyState icon="table_chart" title="No tables on file yet">
-          Final league positions show up here once a season is over and you sync the save.
+          Sync this universe’s save to bring in its league tables.
         </EmptyState>
       ) : (
         <div>
@@ -246,7 +246,7 @@ function Tables({ careerId, myClubId }) {
           </div>
           {t.final_positions_only && (
             <p className="mt-3 text-sm text-chalk-dim">
-              <Icon name="info" className="align-middle text-base" /> Final positions for {t.season_label}. The save file never stores points or results for these tables, only where each club finished.
+              <Icon name="info" className="align-middle text-base" /> Only final positions for {t.season_label}: this save was first synced after that season ended. Seasons you sync while they are being played keep their full table.
             </p>
           )}
         </div>

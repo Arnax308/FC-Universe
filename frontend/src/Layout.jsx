@@ -5,11 +5,13 @@ import { ThemeScope, Ticker } from './components/broadcast'
 import { ClubCrest } from './components/media'
 import { Icon, Loader } from './components/ui'
 import ErrorBoundary from './components/ErrorBoundary'
+import { byGame } from './lib/format'
 
 const NAV = [
   { to: '/', label: 'Universes', icon: 'public', end: true },
   { to: '/career', label: 'Legacy', icon: 'military_tech' },
   { to: '/stats', label: 'Stats', icon: 'leaderboard' },
+  { to: '/competitions', label: 'Fixtures', icon: 'event' },
   { to: '/players', label: 'Players', icon: 'directions_run' },
   { to: '/clubs', label: 'Clubs', icon: 'shield' },
   { to: '/transfers', label: 'Transfers', icon: 'swap_horiz' },
@@ -83,9 +85,11 @@ function CareerSwitcher({ careers, career, onSelect }) {
         <span className="hidden sm:inline">Switch</span>
       </button>
       {open && (
-        <ul role="listbox" aria-label="Choose career" className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border-2 border-flood bg-night-800 shadow-2xl">
+        <ul role="listbox" aria-label="Choose career" className="absolute right-0 z-50 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-xl border-2 border-flood bg-night-800 shadow-2xl">
           <li className="hazard h-2" aria-hidden="true" />
-          {careers.map((c) => (
+          {byGame(careers).flatMap(([game, list]) => [
+            <li key={game} role="presentation" className="label bg-black/40 px-4 py-1.5 text-flood">{game}</li>,
+            ...list.map((c) => (
             <li key={c.id} role="option" aria-selected={c.id === career?.id}>
               <button
                 type="button"
@@ -96,14 +100,15 @@ function CareerSwitcher({ careers, career, onSelect }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-head text-lg font-extrabold uppercase italic leading-tight">{c.name}</span>
                   <span className="block truncate text-xs text-chalk-dim">
-                    {c.game_version} · {c.manager_name} · {c.team_name}{c.save_exists === false ? ' · save deleted' : ''}
+                    {c.manager_name} · {c.team_name}{c.save_exists === false ? ' · save deleted' : ''}
                   </span>
                 </span>
                 {c.is_preserved && <Icon name="all_inclusive" className="text-flood" />}
                 {c.id === career?.id && <Icon name="check_circle" fill className="text-pitch" />}
               </button>
             </li>
-          ))}
+            )),
+          ])}
         </ul>
       )}
     </div>
@@ -124,7 +129,8 @@ export default function Layout() {
         const list = body.data || []
         setCareers(list)
         const wanted = selectId ?? readStoredCareerId()
-        const active = list.find((c) => String(c.id) === String(wanted)) || list[0] || null
+        const tracked = list.filter((c) => c.is_tracked)
+        const active = tracked.find((c) => String(c.id) === String(wanted)) || tracked[0] || null
         setCareer(active)
         if (active) storeCareerId(active.id)
         setSummaryVersion((v) => v + 1)
@@ -211,7 +217,7 @@ export default function Layout() {
                   <Icon name="sync" className="animate-spin text-lg" /> {importing}
                 </span>
               )}
-              {careers?.length > 0 && <CareerSwitcher careers={careers} career={career} onSelect={selectCareer} />}
+              {careers?.some((c) => c.is_tracked) && <CareerSwitcher careers={careers.filter((c) => c.is_tracked)} career={career} onSelect={selectCareer} />}
             </div>
           </div>
           {importing && <div className="h-1 overflow-hidden bg-night-700"><div className="h-full w-1/3 animate-sweep bg-flood" /></div>}
@@ -228,13 +234,13 @@ export default function Layout() {
       </div>
 
       {/* Mobile bottom tab bar */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t-2 border-club-1 bg-night-800/95 backdrop-blur lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t-2 border-club-1 bg-night-800/95 backdrop-blur lg:hidden">
         {NAV.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             end={n.end}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 font-head text-[0.7rem] font-bold uppercase ${isActive ? 'bg-club-1 text-club-ink' : 'text-chalk-dim'}`}
+            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 font-head text-[0.6rem] font-bold uppercase ${isActive ? 'bg-club-1 text-club-ink' : 'text-chalk-dim'}`}
           >
             <Icon name={n.icon} className="text-2xl" />
             {n.label}

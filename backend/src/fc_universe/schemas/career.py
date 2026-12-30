@@ -24,5 +24,6 @@ class CareerOut(CareerBase):
     team: dict | None = None
     is_last_played: bool | None = False
     is_preserved: bool | None = None
+    is_tracked: bool = True
     save_exists: bool | None = True
     model_config = ConfigDict(from_attributes=True)

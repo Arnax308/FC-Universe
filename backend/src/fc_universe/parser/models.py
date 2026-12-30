@@ -117,4 +117,5 @@ class ParsedSaveData(BaseModel):
     # From the serialized career blocks (see parser/managers.py)
     leaderboards: dict[int, dict[int, list[tuple[int, int, int]]]] = {}
     player_stats: list[dict] = []  # every player's lines (FC 27)
+    engine: dict = {}  # fixtures and tables (parser/compengine.py)
     transfer_ledger: list[dict] = []

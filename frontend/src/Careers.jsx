@@ -5,6 +5,7 @@ import { ThemeScope, PitchLines } from './components/broadcast'
 import { ClubCrest } from './components/media'
 import { Async, EmptyState, Icon, PageHeader, SectionBanner, StatTile } from './components/ui'
 import Modal from './components/Modal'
+import { byGame } from './lib/format'
 
 function KeepButton({ career, onKeep, busy }) {
   const kept = Boolean(career.is_preserved)
@@ -25,7 +26,33 @@ function KeepButton({ career, onKeep, busy }) {
   )
 }
 
-function UniverseCard({ career, active, onSelect, onSync, onKeep, onRemove, syncing, busy }) {
+function UntrackedCard({ career, onTrack, onRemove, busy }) {
+  return (
+    <article className="relative flex h-full flex-col rounded-2xl border-2 border-dashed border-white/15 bg-night-800/60 p-4">
+      <div className="flex items-center gap-4 opacity-50 grayscale">
+        <ClubCrest club={career.team} gameId={career.team_id} name={career.team_name} className="h-16 w-16" />
+        <div className="min-w-0">
+          <h3 className="truncate text-3xl leading-none">{career.name}</h3>
+          <p className="mt-1 truncate text-sm text-chalk-dim">{career.game_version} · {career.team_name}</p>
+          <p className="truncate text-sm text-chalk-dim">Manager · {career.manager_name || '—'}</p>
+        </div>
+      </div>
+      <p className="mt-4 flex-1 text-sm text-chalk-dim">
+        <span className="font-head font-black uppercase italic text-chalk">Not tracked.</span> {career.save_exists === false ? 'Its save has been deleted.' : 'Its save is skipped.'} The history up to {career.current_season || 'here'} is still stored.
+      </p>
+      <div className="mt-4 flex gap-2">
+        <button type="button" disabled={busy} onClick={() => onTrack(career, true)} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-pitch px-3 py-2 font-head font-black uppercase italic text-night disabled:opacity-50">
+          <Icon name="visibility" className="text-xl" /> Track again
+        </button>
+        <button type="button" disabled={busy} onClick={() => onRemove(career)} aria-label={`Remove ${career.name}`} title="Remove its history" className="rounded-lg bg-night-700 px-3 ring-1 ring-white/10 hover:bg-derby disabled:opacity-50">
+          <Icon name="delete" className="text-xl" />
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function UniverseCard({ career, active, onSelect, onSync, onKeep, onTrack, onRemove, syncing, busy }) {
   const orphaned = career.save_exists === false
   return (
     <ThemeScope club={career.team} className="h-full">
@@ -79,6 +106,18 @@ function UniverseCard({ career, active, onSelect, onSync, onKeep, onRemove, sync
               {active ? 'Active universe' : 'Enter universe'}
             </button>
             <KeepButton career={career} onKeep={onKeep} busy={busy} />
+            {!orphaned && (
+              <button
+                type="button"
+                onClick={() => onTrack(career, false)}
+                disabled={busy || syncing}
+                aria-label={`Stop tracking ${career.name}`}
+                title="Stop tracking: skip this save when syncing"
+                className="rounded-lg bg-night-700 px-3 ring-1 ring-white/10 hover:bg-night-600 disabled:opacity-50"
+              >
+                <Icon name="visibility_off" className="text-xl" />
+              </button>
+            )}
             {career.save_file_path && !orphaned && (
               <button
                 type="button"
@@ -108,6 +147,9 @@ export default function Careers() {
   const summary = useApi(career ? `/careers/${career.id}/summary` : null, { select: unwrap })
 
   const [busy, setBusy] = useState(false)
+  const [game, setGame] = useState('')
+  const games = useApi('/games', { select: unwrap })
+  const sections = byGame(careers).filter(([label]) => !game || label === game)
 
   const keepCareer = (c, keep) => {
     setBusy(true)
@@ -115,6 +157,19 @@ export default function Careers() {
       .then(() => {
         setStatus({ kind: 'ok', text: keep ? `“${c.name}” will be kept forever.` : `“${c.name}” will be removed once its save is deleted.` })
         return refreshCareers(career?.id)
+      })
+      .catch((err) => setStatus({ kind: 'error', text: err.message }))
+      .finally(() => setBusy(false))
+  }
+
+  const trackCareer = (c, tracked) => {
+    setBusy(true)
+    apiPost(`/careers/${c.id}/track${qs({ tracked })}`)
+      .then(() => refreshCareers(tracked ? career?.id : (c.id === career?.id ? null : career?.id)))
+      .then(() => {
+        if (tracked && c.save_exists && c.save_file_path) return runImport(c.save_file_path, career?.id)
+        setStatus({ kind: 'ok', text: tracked ? `Tracking “${c.name}” again.` : `Stopped tracking “${c.name}”. Its history is kept; its save won’t be read until you track it again.` })
+        return null
       })
       .catch((err) => setStatus({ kind: 'error', text: err.message }))
       .finally(() => setBusy(false))
@@ -151,7 +206,7 @@ export default function Careers() {
       .finally(() => setImporting(null))
   }
 
-  const runImport = (path) => {
+  const runImport = (path, stayOn = null) => {
     if (!path || importing) return
     setImporting('Syncing save…')
     setStatus({ kind: 'busy', text: 'Reading the save file and rebuilding this universe…' })
@@ -159,7 +214,7 @@ export default function Careers() {
       .then((body) => {
         setStatus({ kind: 'ok', text: `Synced “${body.data.name}”.` })
         setSavesVersion((v) => v + 1)
-        return refreshCareers(body.data.career_id)
+        return refreshCareers(stayOn ?? body.data.career_id)
       })
       .catch((err) => setStatus({ kind: 'error', text: err.message }))
       .finally(() => setImporting(null))
@@ -211,9 +266,19 @@ export default function Careers() {
 
       <SectionBanner
         title="All universes"
-        kicker={`${careers.length} saves`}
+        kicker={`${careers.length} career${careers.length === 1 ? '' : 's'}`}
         color="flood"
         right={(
+          <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Game"
+            value={game}
+            onChange={(e) => setGame(e.target.value)}
+            className="rounded-lg bg-night-700 px-3 py-2 font-head text-sm font-black uppercase italic ring-1 ring-white/10"
+          >
+            <option value="">All games</option>
+            {(games.data || []).map((g) => <option key={g.key} value={g.label}>{g.label} ({careers.filter((c) => c.game_version === g.label).length})</option>)}
+          </select>
           <button
             type="button"
             onClick={syncAll}
@@ -222,30 +287,44 @@ export default function Careers() {
           >
             <Icon name="sync" className={`text-lg ${importing ? 'animate-spin' : ''}`} /> Sync all saves
           </button>
+          </div>
         )}
       />
       <p className="-mt-2 mb-5 max-w-3xl text-sm text-chalk-dim">
-        A universe lives as long as its FC 26 or FC 27 save. Tap <Icon name="all_inclusive" className="align-middle text-base text-flood" /> <span className="font-semibold text-chalk">Keep</span> to hold on to its history forever, even after you delete the save.
+        A universe lives as long as its FC 26 or FC 27 save. Tap <Icon name="all_inclusive" className="align-middle text-base text-flood" /> <span className="font-semibold text-chalk">Keep</span> to hold on to its history forever, even after you delete the save, or <Icon name="visibility_off" className="align-middle text-base" /> to stop tracking one you don’t care about.
       </p>
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {careers.map((c, i) => (
-          <div key={c.id} className="animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
-            <UniverseCard
-              career={c}
-              active={c.id === career?.id}
-              onSelect={selectCareer}
-              onSync={runImport}
-              onKeep={keepCareer}
-              onRemove={removeCareer}
-              syncing={Boolean(importing)}
-              busy={busy}
-            />
+      {sections.map(([label, list]) => (
+        <section key={label} className="mb-8">
+          <h3 className="mb-3 flex items-center gap-3 text-2xl">{label}<span className="label">{list.length} career{list.length === 1 ? '' : 's'}</span></h3>
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {[...list].sort((a, b) => b.is_tracked - a.is_tracked).map((c, i) => (
+              <div key={c.id} className="animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
+                {c.is_tracked ? (
+                  <UniverseCard
+                    career={c}
+                    active={c.id === career?.id}
+                    onSelect={selectCareer}
+                    onSync={runImport}
+                    onKeep={keepCareer}
+                    onTrack={trackCareer}
+                    onRemove={removeCareer}
+                    syncing={Boolean(importing)}
+                    busy={busy}
+                  />
+                ) : <UntrackedCard career={c} onTrack={trackCareer} onRemove={removeCareer} busy={busy || Boolean(importing)} />}
+              </div>
+            ))}
           </div>
-        ))}
+        </section>
+      ))}
+      {game && sections.length === 0 && (
+        <div className="mb-8"><EmptyState icon="sports_esports" title={`No ${game} careers yet`}>Import a {game} save, or sync once you have started one.</EmptyState></div>
+      )}
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="group flex min-h-72 flex-col items-center justify-center gap-3 rounded-2xl border-4 border-dashed border-flood/60 bg-night-800/60 p-6 transition hover:border-flood hover:bg-flood/10"
+          className="group flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border-4 border-dashed border-flood/60 bg-night-800/60 p-6 transition hover:border-flood hover:bg-flood/10"
         >
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-flood text-night transition group-hover:rotate-90">
             <Icon name="add" className="text-4xl" />

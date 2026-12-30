@@ -39,6 +39,7 @@ from fc_universe.services.competitions import (
     ASSET_COMPETITIONS, COMPOBJ_ASSETS, INTERNATIONAL, SYNTHETIC_BASE, TOP_5_LEAGUES,
     asset_from_shortname, known_cups,
 )
+from fc_universe.services.fixtures import FixturesMixin
 from fc_universe.services.nations import nation_for
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 _import_lock = threading.Lock()
 
 # Raise when an import would now read a save differently, so synced careers are read again once.
-IMPORT_VERSION = 2
+IMPORT_VERSION = 3
 
 # Season 1 of every FC 26 career is 2025/26, of FC 27 2026/27 (season numbers in the save are 1-based).
 BASE_SEASON_YEAR = 2025
@@ -136,7 +137,7 @@ def player_display_name(player) -> str:
     return player.known_name or f"{player.first_name or ''} {player.last_name or ''}".strip() or "Unknown Player"
 
 
-class ImportService(CareerStatsMixin):
+class ImportService(CareerStatsMixin, FixturesMixin):
     def __init__(self, db: Session):
         self.db = db
         self.edition = FC26
@@ -252,6 +253,7 @@ class ImportService(CareerStatsMixin):
             compobj_to_comp[user_row["XGBd"]] = comps[user_row["aQrQ"]]
         self.db.flush()
         self.comps, self.compobj_to_comp, self.compobj_assets = comps, compobj_to_comp, compobj_assets
+        self._engine_competitions(parsed_data.engine)
 
         # 3. Seasons
         history_rows = raw.get("zgrE", [])  # career_managerhistory
@@ -441,7 +443,11 @@ class ImportService(CareerStatsMixin):
         self._import_transfer_ledger(parsed_data.transfer_ledger)
         self.db.flush()
 
-        # 13. Ballon d'Or, Golden Boots and Players of the Season for finished seasons
+        # 13. This season's fixtures, results and live tables
+        self._import_engine(parsed_data.engine)
+        self.db.flush()
+
+        # 14. Ballon d'Or, Golden Boots and Players of the Season for finished seasons
         self._award_events()
 
         return career

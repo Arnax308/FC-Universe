@@ -18,7 +18,7 @@ import logging
 import re
 from pathlib import Path
 
-from fc_universe.parser import fc27
+from fc_universe.parser import compengine, fc27
 from fc_universe.parser.base import SaveParser
 from fc_universe.parser.editions import FC26, FC27, Edition
 from fc_universe.parser.models import (
@@ -487,11 +487,18 @@ class FbChunksParser(SaveParser):
             except Exception as e:
                 logger.warning(f"Failed to read player stats: {e}")
 
+        try:
+            engine = compengine.read_competitions(payload)
+        except Exception as e:
+            logger.warning(f"Failed to read fixtures: {e}")
+            engine = {}
+
         parsed = ParsedSaveData(
             header=header,
             raw_tables=all_tables,
             leaderboards=leaderboards,
             player_stats=player_stats,
+            engine=engine,
             transfer_ledger=ledger,
         )
 

@@ -51,3 +51,10 @@ export function statColor(v = 0) {
   if (v >= 50) return 'rgb(var(--tangerine))'
   return 'rgb(var(--derby))'
 }
+
+/** Careers split by game, newest game first: [['FC 27', [...]], ['FC 26', [...]]]. */
+export function byGame(careers) {
+  const games = {}
+  careers.forEach((c) => { (games[c.game_version || 'FC 26'] ||= []).push(c) })
+  return Object.entries(games).sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
+}

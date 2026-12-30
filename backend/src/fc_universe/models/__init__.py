@@ -13,6 +13,7 @@ from fc_universe.models.timeline import TimelineEvent
 from fc_universe.models.record import Record
 from fc_universe.models.manager_history import ManagerSeasonHistory
 from fc_universe.models.competition_stats import PlayerCompetitionStats, CompetitionChampion
+from fc_universe.models.fixtures import CompetitionFixture, CompetitionTableRow
 
 __all__ = [
     "Career",
@@ -31,5 +32,7 @@ __all__ = [
     "ManagerSeasonHistory",
     "PlayerCompetitionStats",
     "CompetitionChampion",
+    "CompetitionFixture",
+    "CompetitionTableRow",
 ]
 

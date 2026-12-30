@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from fc_universe.config import settings
 from fc_universe.models import (
-    Award, Career, Club, ClubSeasonStats, Competition, CompetitionChampion, CompetitionSeason, Manager,
+    Award, Career, Club, ClubSeasonStats, Competition, CompetitionChampion, CompetitionFixture, CompetitionSeason,
+    CompetitionTableRow, Manager,
     ManagerSeasonHistory, Player, PlayerCompetitionStats, PlayerSeasonStats, Record, Season, TimelineEvent,
     Transfer,
 )
@@ -69,7 +70,7 @@ def delete_career(db: Session, career: Career) -> None:
     )).delete(synchronize_session=False)
     db.query(CompetitionSeason).filter(CompetitionSeason.competition_id.in_(comp_ids)).delete(
         synchronize_session=False)
-    for model in (PlayerCompetitionStats, CompetitionChampion, ManagerSeasonHistory, TimelineEvent, Transfer,
+    for model in (PlayerCompetitionStats, CompetitionChampion, CompetitionFixture, CompetitionTableRow, ManagerSeasonHistory, TimelineEvent, Transfer,
                   Award, Record, Manager):
         db.query(model).filter(model.career_id == cid).delete(synchronize_session=False)
     for model in (Player, Club, Competition, Season):
@@ -93,7 +94,8 @@ def prune_missing(db: Session, identities: dict[str, Path], folders: set[Path]) 
     }
     removed = []
     for career in careers:
-        if career.is_preserved or career.id in live:
+        # Untracked careers were promised their history: only the user removes them
+        if career.is_preserved or career.is_tracked is False or career.id in live:
             continue
         if not career.save_file_path or Path(career.save_file_path).parent not in folders:
             continue
@@ -127,6 +129,12 @@ def sync_save_folder(db_factory) -> dict:
         try:
             career = db.query(Career).filter(Career.save_identifier == save_id).first()
             modified = datetime.utcfromtimestamp(save_file.stat().st_mtime)
+            if career and career.is_tracked is False:
+                if career.save_file_path != str(save_file):  # follow the save without reading it
+                    db.query(Career).filter(Career.id == career.id).update(
+                        {"save_file_path": str(save_file), "updated_at": career.updated_at})
+                    db.commit()
+                continue
             if (career and career.updated_at and career.updated_at >= modified
                     and (career.import_version or 0) >= IMPORT_VERSION):
                 if career.save_file_path != str(save_file):

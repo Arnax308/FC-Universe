@@ -3,6 +3,7 @@ import Layout from './Layout'
 import Careers from './Careers'
 import Players from './Players'
 import Stats from './Stats'
+import Competitions from './Competitions'
 import PlayerProfile from './PlayerProfile'
 import Clubs from './Clubs'
 import ClubProfile from './ClubProfile'
@@ -27,6 +28,7 @@ function App() {
           <Route index element={<Careers />} />
           <Route path="careers" element={<Careers />} />
           <Route path="stats" element={<Stats />} />
+          <Route path="competitions" element={<Competitions />} />
           <Route path="players" element={<Players />} />
           <Route path="players/:id" element={<PlayerProfile />} />
           <Route path="clubs" element={<Clubs />} />
