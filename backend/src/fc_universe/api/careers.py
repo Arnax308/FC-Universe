@@ -14,9 +14,8 @@ from fc_universe.models import (
 from fc_universe.schemas.common import APIResponse
 from fc_universe.schemas.career import CareerOut
 from fc_universe.parser.editions import EDITIONS
-from fc_universe.parser.fbchunks import FbChunksParser, apply_team_offset_overrides
-from fc_universe.services.import_service import ImportService
-from fc_universe.services.career_admin import delete_career, save_exists, save_files, sync_save_folder
+from fc_universe.services.career_admin import delete_career, save_exists, save_files
+from fc_universe.services.sync_process import has_save_folder, one_at_a_time, sync_saves
 
 router = APIRouter(tags=["careers"])
 
@@ -74,11 +73,9 @@ def list_careers(skip: int = 0, limit: int = 100, db: Session = Depends(get_db))
 def sync_all_saves():
     """Import every new or changed save in the EA folder, then drop careers whose save is gone
     (unless kept forever)."""
-    from fc_universe.database import SessionLocal
-
-    if not any(d.exists() for d in settings.save_directories):
+    if not has_save_folder():
         raise HTTPException(status_code=400, detail="No EA SPORTS FC 26 or FC 27 save folder found")
-    return {"success": True, "data": sync_save_folder(SessionLocal)}
+    return {"success": True, "data": sync_saves()}
 
 
 @router.get("/games")
@@ -131,6 +128,8 @@ def remove_career(career_id: int, db: Session = Depends(get_db)):
 @router.get("/careers/local-saves")
 def list_local_saves(db: Session = Depends(get_db)):
     """Scan the FC 26 and FC 27 save folders and list career saves."""
+    from fc_universe.parser.fbchunks import FbChunksParser
+
     imported_ids = {sid for (sid,) in db.query(Career.save_identifier)}
     parser = FbChunksParser()
     saves = []
@@ -199,6 +198,9 @@ def get_career_summary(career_id: int, db: Session = Depends(get_db)):
 @router.post("/import")
 def import_save_file(file_path: str, team_offset: int | None = None, db: Session = Depends(get_db)):
     """Parse and import an EA FC save file from the configured save folder."""
+    from fc_universe.parser.fbchunks import FbChunksParser, apply_team_offset_overrides
+    from fc_universe.services.import_service import ImportService
+
     path = Path(file_path).resolve()
     if not any(path.is_relative_to(d.resolve()) for d in settings.save_directories):
         raise HTTPException(status_code=400, detail="Saves must live in the FC 26 or FC 27 settings folder")
@@ -215,7 +217,8 @@ def import_save_file(file_path: str, team_offset: int | None = None, db: Session
             apply_team_offset_overrides(team_offset)
             settings.team_id_offset = team_offset
         parsed_data = FbChunksParser().parse(path)
-        career = ImportService(db).import_save(parsed_data)
+        with one_at_a_time:
+            career = ImportService(db).import_save(parsed_data)
         return {
             "success": True,
             "message": "Import successful",

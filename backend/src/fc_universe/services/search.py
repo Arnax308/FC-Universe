@@ -5,6 +5,7 @@ import difflib
 from sqlalchemy.orm import Session
 
 from fc_universe.models import Career, Club, Player
+from fc_universe.services.kept import Kept
 from fc_universe.services.trophies import fold
 
 
@@ -54,6 +55,8 @@ class PlayerNames:
             return []
         hits = []
         for rank, (pid, name) in enumerate(self.names):
+            if words[0] not in name:  # most names, and quicker to see
+                continue
             score = match_score(words, name)
             if score is not None:
                 hits.append((score, rank, pid))
@@ -80,17 +83,12 @@ class PlayerNames:
         return " ".join(fixed)
 
 
-_names: dict[int, tuple] = {}
+_names = Kept()
 
 
 def player_names(db: Session, career: Career) -> PlayerNames:
     """Kept until the career is synced again."""
-    stamp = (career.updated_at, career.import_version)
-    hit = _names.get(career.id)
-    if not hit or hit[0] != stamp:
-        hit = (stamp, PlayerNames(db, career.id))
-        _names[career.id] = hit
-    return hit[1]
+    return _names.get(career.id, (career.updated_at, career.import_version), lambda: PlayerNames(db, career.id))
 
 
 def best(query: str, options, text, limit: int) -> list:

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Integer, Float, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Integer, Float, DateTime, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fc_universe.database import Base
@@ -12,7 +12,7 @@ class PlayerSeasonStats(Base):
     """Season statistics for a single player at a single club."""
 
     __tablename__ = "player_season_stats"
-    __table_args__ = (UniqueConstraint("player_id", "season_id"),)
+    __table_args__ = (UniqueConstraint("player_id", "season_id"), Index("ix_player_season_stats_season_id", "season_id"))
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), nullable=False)

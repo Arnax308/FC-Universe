@@ -16,7 +16,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime
 
-from sqlalchemy import insert, update
+from sqlalchemy import bindparam, insert, update
 
 from fc_universe.models import (
     Club, ClubSeasonStats, Competition, CompetitionChampion, PlayerCompetitionStats, PlayerSeasonStats,
@@ -194,7 +194,7 @@ class CareerStatsMixin:
                     competition_id=comp.id, competition_name=comp_name, competition_type=comp_type, **values))
         self.db.flush()
         if new_rows:  # FC 27 has ~15,000 of these, too many to add one object at a time
-            self.db.execute(insert(PlayerCompetitionStats), new_rows)
+            self.db.execute(insert(PlayerCompetitionStats.__table__), new_rows)
 
     def _recompute_season_totals(self) -> None:
         """PlayerSeasonStats totals are the sum of the player's competition lines."""
@@ -205,18 +205,19 @@ class CareerStatsMixin:
         totals = defaultdict(lambda: {"club_id": None, "apps_for_club": -1, "rating_w": 0.0, "rating_n": 0,
                                       **{f: None for f in COUNT_FIELDS}})
         stats = PlayerCompetitionStats
-        columns = [getattr(stats, c) for c in ("player_id", "season_id", "club_id", "avg_rating", *COUNT_FIELDS)]
-        for row in self.db.query(*columns).filter(stats.career_id == career.id):
-            t = totals[(row.player_id, row.season_id)]
-            for f in COUNT_FIELDS:
-                v = getattr(row, f)
+        columns = [getattr(stats, c) for c in
+                   ("player_id", "season_id", "club_id", "avg_rating", *COUNT_FIELDS)]
+        for player_id, season_id, club_id, rating, *counts in self.db.query(*columns).filter(
+                stats.career_id == career.id):
+            t, apps = totals[(player_id, season_id)], counts[0]
+            for f, v in zip(COUNT_FIELDS, counts):
                 if v is not None:
                     t[f] = (t[f] or 0) + v
-            if row.avg_rating and row.appearances:
-                t["rating_w"] += row.avg_rating * row.appearances
-                t["rating_n"] += row.appearances
-            if row.club_id and (row.appearances or 0) > t["apps_for_club"]:
-                t["club_id"], t["apps_for_club"] = row.club_id, row.appearances or 0
+            if rating and apps:
+                t["rating_w"] += rating * apps
+                t["rating_n"] += apps
+            if club_id and (apps or 0) > t["apps_for_club"]:
+                t["club_id"], t["apps_for_club"] = club_id, apps or 0
         if not totals:
             return
         existing = {
@@ -230,13 +231,15 @@ class CareerStatsMixin:
             values["avg_rating"] = round(t["rating_w"] / t["rating_n"], 2) if t["rating_n"] else None
             row_id = existing.get((player_id, season_id))
             if row_id:
-                updates.append({"id": row_id, **values})
+                updates.append({"row_id": row_id, **values})
             else:
                 new_rows.append({"player_id": player_id, "season_id": season_id, "club_id": t["club_id"], **values})
         if updates:
-            self.db.execute(update(PlayerSeasonStats), updates)
+            table = PlayerSeasonStats.__table__
+            self.db.execute(update(table).where(table.c.id == bindparam("row_id")).values(
+                {c: bindparam(c) for c in (*COUNT_FIELDS, "avg_rating")}), updates)
         if new_rows:
-            self.db.execute(insert(PlayerSeasonStats), new_rows)
+            self.db.execute(insert(PlayerSeasonStats.__table__), new_rows)
 
     # ------------------------------------------------------------------ league tables
 

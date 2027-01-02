@@ -58,7 +58,7 @@ function Floodlight({ right }) {
 /** Shown while the app starts: the ground you were last at, with the floodlights coming on. */
 export function BootScreen({ last }) {
   return (
-    <ThemeScope club={last?.club} className="boot relative isolate flex min-h-screen flex-col items-center overflow-hidden bg-night px-4">
+    <ThemeScope club={last?.club} className="boot fixed inset-0 z-[70] isolate flex flex-col items-center overflow-hidden bg-night px-4">
       <div className="club-wash absolute inset-0 -z-10" aria-hidden="true" />
       <Floodlight />
       <Floodlight right />

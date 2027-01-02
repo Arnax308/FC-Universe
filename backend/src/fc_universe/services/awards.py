@@ -10,7 +10,7 @@ Golden Boots and Players of the Season are decided here from each completed seas
 * Ballon d'Or (and Ballon d'Or Féminin) - all-competition output plus rating plus team honours.
 """
 
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,6 +27,7 @@ MIN_GAMES_SHARE = 0.4
 # Plain columns rather than full objects: FC 27 has ~15,000 lines a season.
 STAT_COLUMNS = ("player_id", "season_id", "club_id", "comp_obj_id", "competition_name", "competition_type",
                 "appearances", "goals", "assists", "clean_sheets", "avg_rating")
+Line = namedtuple("Line", STAT_COLUMNS)
 
 COMP_WEIGHT = {"league": 1.0, "continental": 1.3, "cup": 0.6}
 
@@ -67,22 +68,22 @@ def compute_awards(db: Session, career_id: int, years: list[int] | None = None) 
     rows = (
         db.query(*[getattr(PlayerCompetitionStats, c) for c in STAT_COLUMNS])
         .filter(PlayerCompetitionStats.career_id == career_id, PlayerCompetitionStats.season_id.in_(seasons))
-        .all()
+        .order_by(PlayerCompetitionStats.id)  # settles ties the same way every time
     )
+    rows = [Line(*r) for r in rows]
     if not rows:
         return {}
     listed = select(PlayerCompetitionStats.player_id).where(PlayerCompetitionStats.career_id == career_id)
-    players = {p.id: p for p in db.query(Player).filter(Player.id.in_(listed))}
+    players = {p.id: p for p in db.query(Player.id, Player.gender, Player.position).filter(Player.id.in_(listed))}
 
     # Squad membership per season, so team honours count toward individual awards
     tenure = defaultdict(set)  # (player_id, year) -> {club ids incl. national team}
-    for pss in db.query(PlayerSeasonStats).filter(
-        PlayerSeasonStats.player_id.in_(listed), PlayerSeasonStats.season_id.in_(seasons)
-    ):
-        y = seasons[pss.season_id]
-        for cid in (pss.club_id, pss.national_team_id):
-            if cid:
-                tenure[(pss.player_id, y)].add(cid)
+    for player_id, season_id, *teams in db.query(
+        PlayerSeasonStats.player_id, PlayerSeasonStats.season_id, PlayerSeasonStats.club_id,
+        PlayerSeasonStats.national_team_id,
+    ).filter(PlayerSeasonStats.season_id.in_(seasons)):
+        if player_id in players:
+            tenure[(player_id, seasons[season_id])].update(t for t in teams if t)
     for r in rows:
         if r.club_id:
             tenure[(r.player_id, seasons[r.season_id])].add(r.club_id)
@@ -160,12 +161,12 @@ def compute_awards(db: Session, career_id: int, years: list[int] | None = None) 
 
         # Club Player of the Season for the user's clubs
         for club_id in managed.get(year, ()):
+            squad = {r.player_id for r in season_rows if r.club_id == club_id}
             ranked = sorted(
                 ({"player_id": pid, "club_id": club_id,
                   "value": round(player_score([r for r in prow if r.club_id == club_id],
                                               players[pid].position == "GK"), 1)}
-                 for pid, prow in by_player.items()
-                 if pid in players and any(r.club_id == club_id for r in prow)),
+                 for pid, prow in by_player.items() if pid in players and pid in squad),
                 key=lambda e: -e["value"],
             )
             if ranked and ranked[0]["value"] > 0:

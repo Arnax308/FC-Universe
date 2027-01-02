@@ -7,6 +7,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from fc_universe.api.common import club_brief, current_season_year, resolve_trophy_icon, season_label
+from fc_universe.api.remember import remembered
 from fc_universe.database import get_db
 from fc_universe.models import Career, Club, Player, ShortlistEntry
 from fc_universe.services import shortlist
@@ -14,6 +15,7 @@ from fc_universe.parser.editions import edition_for
 from fc_universe.services.honours import (
     ClubFinder, career_honours, competition_title_from_name, real_data, real_honours, real_year_counts, tally,
 )
+from fc_universe.services.kept import Kept
 from fc_universe.services.roles import PLUS_PLUS, ROLES, unpack_roles
 from fc_universe.services.search import CLUB_NICKNAMES, NICKNAMES, best, club_rows, player_names
 from fc_universe.services.trophies import fold, trophy_title, trophy_weight
@@ -41,15 +43,16 @@ def _career(db: Session, career_id: int) -> Career:
     return career
 
 
-_winners: dict[int, tuple] = {}
+_winners = Kept()
 
 
 def trophy_winners(db: Session, career: Career) -> dict[str, set[int]]:
     """{trophy: ids of the active players who have won it}, real life included."""
     index = career_honours(db, career)
-    hit = _winners.get(career.id)
-    if hit and hit[0] is index:
-        return hit[1]
+    return _winners.get(career.id, index, lambda: _find_winners(db, career, index))
+
+
+def _find_winners(db: Session, career: Career, index) -> dict[str, set[int]]:
     base_year = edition_for(career.game_version).base_year
     names, real, out = real_data()["strings"], real_data()["players"], {}
     kinds = {}
@@ -67,9 +70,7 @@ def trophy_winners(db: Session, career: Career) -> dict[str, set[int]]:
         for title, kind in won.items():
             out.setdefault(title, set()).add(pid)
             kinds[title] = kind
-    out = dict(sorted(out.items(), key=lambda kv: (-trophy_weight(kv[0], kinds[kv[0]]), -len(kv[1]), kv[0])))
-    _winners[career.id] = (index, out)
-    return out
+    return dict(sorted(out.items(), key=lambda kv: (-trophy_weight(kv[0], kinds[kv[0]]), -len(kv[1]), kv[0])))
 
 
 def scout_cards(db: Session, career: Career, players: list[tuple[Player, Club | None]]) -> list[dict]:
@@ -249,7 +250,7 @@ def leagues_of(clubs: list[Club]) -> list[str]:
     return list(seen)
 
 
-@router.get("/careers/{career_id}/scout/options")
+@remembered(router.get("/careers/{career_id}/scout/options"))
 def options(career_id: int, db: Session = Depends(get_db)):
     """Everything the filters can be set to in this career."""
     career = _career(db, career_id)

@@ -4,7 +4,8 @@ A stats tracker for EA SPORTS FC career mode. It reads your FC 26 and FC 27 save
 the game forgets: every season's stats, league tables, trophies, awards, transfers and European runs,
 for every player and club, plus a scouting page. It never changes a save.
 
-Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js.
+Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js. To work on the pages
+themselves, `start.bat --dev` shows every edit straight away.
 
 ## Credits
 

@@ -1,21 +1,25 @@
 """Season-by-season stats: leaderboards, awards and club seasons."""
 
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from fc_universe.api.common import club_brief, current_season_year, resolve_trophy_icon, season_label, trophy_dict, trophy_rows
+from fc_universe.api.remember import remembered
 from fc_universe.database import get_db
 from fc_universe.models import (
     Career, Club, ClubSeasonStats, Competition, Player, PlayerCompetitionStats, PlayerSeasonStats, Season,
 )
 from fc_universe.parser.editions import edition_for
 from fc_universe.services.awards import MIN_GAMES_SHARE, compute_awards
+from fc_universe.services.kept import Kept
 
 router = APIRouter(tags=["stats"])
 
 STATS = ("appearances", "goals", "assists", "clean_sheets", "yellow_cards", "red_cards", "avg_rating")
+StatRow = namedtuple("StatRow", ("player_id", "club_id", "comp_obj_id", "competition_name", "competition_type",
+                                 "competition_id", *STATS))
 COMP_ORDER = {"league": 0, "continental": 1, "cup": 2}
 
 
@@ -44,7 +48,7 @@ def stat_years(db: Session, career_id: int) -> list[int]:
     return sorted((seasons[i] for i in ids if i in seasons), reverse=True)
 
 
-@router.get("/careers/{career_id}/stats/leaders")
+@remembered(router.get("/careers/{career_id}/stats/leaders"))
 def leaders(career_id: int, season: int | None = None, competition: int | None = None, limit: int = 20,
             gender: int | None = None, db: Session = Depends(get_db)):
     """Leaderboards for a season. ``competition`` is an EA compobjid from ``competitions``;
@@ -55,8 +59,8 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
     season = season if season in years else years[0]
     season_row = db.query(Season).filter(Season.career_id == career_id, Season.year == season).first()
 
-    rows = db.query(PlayerCompetitionStats).filter(
-        PlayerCompetitionStats.career_id == career_id, PlayerCompetitionStats.season_id == season_row.id).all()
+    rows = [StatRow(*r) for r in db.query(*[getattr(PlayerCompetitionStats, c) for c in StatRow._fields]).filter(
+        PlayerCompetitionStats.career_id == career_id, PlayerCompetitionStats.season_id == season_row.id)]
     comps = {}
     for r in rows:
         comps.setdefault(r.comp_obj_id, {"id": r.comp_obj_id, "name": r.competition_name,
@@ -83,10 +87,10 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
             t["avg_rating"] = round(t["_rw"] / t["_rn"], 2) if t["_rn"] else None
             lines.append((pid, t["club_id"], {k: t[k] for k in STATS}))
 
-    players = {p.id: p for p in db.query(Player).filter(Player.id.in_({pid for pid, _, _ in lines}))}
     clubs = {c.id: c for c in db.query(Club).filter(Club.id.in_({cid for _, cid, _ in lines if cid}))}
     if gender is not None:
-        lines = [ln for ln in lines if (players.get(ln[0]) and (players[ln[0]].gender or 0) == gender)]
+        chosen = {pid for pid, g in db.query(Player.id, Player.gender).filter(Player.career_id == career_id) if (g or 0) == gender}
+        lines = [ln for ln in lines if ln[0] in chosen]
 
     most = max((ln[2]["appearances"] or 0 for ln in lines), default=0)
 
@@ -95,8 +99,10 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
 
     def board(stat):
         ranked = sorted((ln for ln in lines if eligible(ln, stat)), key=lambda ln: (-ln[2][stat], ln[2].get("appearances") or 0))
-        return [{"player": player_brief(players.get(pid)), "club": club_brief(clubs.get(cid)), **line}
-                for pid, cid, line in ranked[:limit]]
+        return ranked[:limit]
+
+    boards = {stat: board(stat) for stat in ("goals", "assists", "clean_sheets", "avg_rating", "appearances")}
+    players = {p.id: p for p in db.query(Player).filter(Player.id.in_({pid for b in boards.values() for pid, _, _ in b}))}
 
     career = db.get(Career, career_id)
     full = edition_for(career.game_version if career else None).full_stats or len(rows) > 120 * len(comps)
@@ -108,7 +114,8 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
         "so_far": career.game_date if career and season_row.is_current else None,
         "competitions": competitions,
         "competition": competition,
-        "leaders": {stat: board(stat) for stat in ("goals", "assists", "clean_sheets", "avg_rating", "appearances")},
+        "leaders": {stat: [{"player": player_brief(players.get(pid)), "club": club_brief(clubs.get(cid)), **line}
+                           for pid, cid, line in ranked] for stat, ranked in boards.items()},
     }
 
 
@@ -142,18 +149,14 @@ def season_awards(career_id: int, db: Session = Depends(get_db)):
     return _cached_awards(db, career_id)
 
 
-_awards_cache: dict[int, tuple] = {}
+_awards_cache = Kept()
 
 
 def _cached_awards(db: Session, career_id: int) -> list[dict]:
     """Season awards, recomputed only when the career has been synced since."""
     career = db.get(Career, career_id)
-    stamp = career.updated_at if career else None
-    hit = _awards_cache.get(career_id)
-    if not hit or hit[0] != stamp:
-        hit = (stamp, _resolve_awards(db, career_id, compute_awards(db, career_id)))
-        _awards_cache[career_id] = hit
-    return hit[1]
+    return _awards_cache.get(career_id, career.updated_at if career else None,
+                             lambda: _resolve_awards(db, career_id, compute_awards(db, career_id)))
 
 
 @router.get("/careers/{career_id}/clubs/{club_id}/seasons")

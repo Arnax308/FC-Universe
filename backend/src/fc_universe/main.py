@@ -1,52 +1,54 @@
 """FastAPI application entry point."""
 
-import sys
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8")
-
-import logging
+import mimetypes
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
 from fc_universe.config import settings
-from fc_universe.database import create_tables
+from fc_universe.database import SessionLocal, create_tables
 from fc_universe.api import health, careers, players, clubs, images, timeline, career_profile, stats, fixtures, scouting, story, hall, backup
+from fc_universe.logs import show_logs
+from fc_universe.models import Career
+from fc_universe.services.deals import career_deals
+from fc_universe.services.search import player_names
+from fc_universe.services.sync_process import sync_on_start
 
 
-# Show the app's own INFO logs (e.g. save syncing) next to uvicorn's
-_handler = logging.StreamHandler()
-_handler.setFormatter(logging.Formatter("%(levelname)s:     [fc_universe] %(message)s"))
-_app_logger = logging.getLogger("fc_universe")
-if not _app_logger.handlers:
-    _app_logger.addHandler(_handler)
-    _app_logger.setLevel(logging.INFO)
+FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+show_logs()
+mimetypes.add_type("text/javascript", ".js")  # some Windows programs register it as plain text
 
 
-def auto_sync_saves():
-    """On app launch, import (in a background thread) every career save that is new or has
-    been saved again since its last import, then drop careers whose save is gone (unless kept
-    forever). Imports are idempotent, so this is always safe."""
-    import threading
+def prepare_pages() -> None:
+    """Work out what the big pages (timeline, hall of fame, scouting) need for the career played
+    last, so the first visit doesn't have to wait for it."""
+    with SessionLocal() as db:
+        career = db.query(Career).filter(Career.is_tracked.isnot(False)).order_by(Career.updated_at.desc()).first()
+        if career:
+            scouting.trophy_winners(db, career)  # needs the honours, and those the awards
+            career_deals(db, career)
+            player_names(db, career)
 
-    def _bg_import():
-        logger = logging.getLogger("fc_universe.auto_import")
+
+class Pages(StaticFiles):
+    """The built frontend: its files, and its one page for every other address."""
+
+    async def get_response(self, path, scope):
         try:
-            from fc_universe.database import SessionLocal
-            from fc_universe.services.career_admin import sync_save_folder
-
-            if not any(d.exists() for d in settings.save_directories):
-                logger.info("No EA SPORTS FC save folder found")
-                return
-            result = sync_save_folder(SessionLocal)
-            logger.info(f"Save sync: {result}")
-        except Exception:
-            logger.exception("Auto-import on startup failed")
-
-    thread = threading.Thread(target=_bg_import, daemon=True)
-    thread.start()
+            response = await super().get_response(path, scope)
+        except HTTPException as e:
+            if e.status_code != 404 or scope["path"].startswith(("/api/", "/static/")):
+                raise
+            response = await super().get_response("index.html", scope)
+        # Files in static/ are named after their contents; the rest is checked for changes each time
+        named = scope["path"].startswith("/static/")
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if named else "no-cache"
+        return response
 
 
 def create_app() -> FastAPI:
@@ -70,7 +72,7 @@ def create_app() -> FastAPI:
     create_tables()
 
     # Bring every career up to date with its save file
-    auto_sync_saves()
+    sync_on_start(prepare_pages)
 
     # Include routers
     app.include_router(health.router, prefix=settings.api_prefix)
@@ -87,28 +89,8 @@ def create_app() -> FastAPI:
     app.include_router(hall.router, prefix=settings.api_prefix)
     app.include_router(backup.router, prefix=settings.api_prefix)
 
-    # Serve React SPA static files if the frontend build exists
-    import os
-    from fastapi.staticfiles import StaticFiles
-    from fastapi.responses import FileResponse
-    from fastapi import HTTPException
-    
-    frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../frontend/dist"))
-    if os.path.exists(frontend_dist):
-        # Mount assets folder
-        assets_dir = os.path.join(frontend_dist, "assets")
-        if os.path.exists(assets_dir):
-            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
-            
-        # Fallback route to serve index.html for SPA routes
-        @app.get("/{fallback_path:path}")
-        def spa_fallback(fallback_path: str):
-            if fallback_path.startswith("api/") or fallback_path.startswith("docs") or fallback_path.startswith("redoc") or fallback_path.startswith("openapi.json"):
-                raise HTTPException(status_code=404)
-            index_path = os.path.join(frontend_dist, "index.html")
-            if os.path.exists(index_path):
-                return FileResponse(index_path)
-            raise HTTPException(status_code=404)
+    if FRONTEND_DIST.exists():
+        app.mount("/", Pages(directory=FRONTEND_DIST, html=True), name="pages")
 
     return app
 

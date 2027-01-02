@@ -29,6 +29,8 @@ if "sqlite" in settings.database_url:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA cache_size=-65536")  # 64 MB; the default 2 MB rereads the file for every page
+        cursor.execute("PRAGMA temp_store=MEMORY")
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -49,7 +51,7 @@ def get_db():
 
 
 def create_tables():
-    """Create missing tables, then add any model columns that older databases lack.
+    """Create missing tables, then add any model columns and indexes that older databases lack.
 
     SQLite can't alter constraints, so only plain nullable columns are added here;
     unique constraints apply to databases created from scratch.
@@ -68,3 +70,8 @@ def create_tables():
                 col_type = column.type.compile(dialect=engine.dialect)
                 conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {col_type}'))
                 logger.info("Database migration: added %s.%s", table.name, column.name)
+            indexed = {i["name"] for i in inspector.get_indexes(table.name)}
+            for index in table.indexes:
+                if index.name not in indexed:
+                    index.create(conn)
+                    logger.info("Database migration: added index %s", index.name)

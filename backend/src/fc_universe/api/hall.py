@@ -9,6 +9,7 @@ from fc_universe.api.common import resolve_trophy_icon, season_label
 from fc_universe.api.fixtures import _clubs, fixture_dict
 from fc_universe.api.stats import club_seasons, player_brief
 from fc_universe.api.story import _career, _chapters, _deal_rows
+from fc_universe.api.remember import remembered
 from fc_universe.database import get_db
 from fc_universe.models import Career, Competition, CompetitionFixture, Player, PlayerMove, PlayerRating, Season
 from fc_universe.services.awards import MIN_GAMES_SHARE
@@ -238,7 +239,7 @@ def _match_records(db: Session, career: Career, chapters: list[dict]) -> dict | 
     }
 
 
-@router.get("/careers/{career_id}/hall-of-fame")
+@remembered(router.get("/careers/{career_id}/hall-of-fame"))
 def hall_of_fame(career_id: int, db: Session = Depends(get_db)):
     """The best eleven in each formation, every club's greatest player, and all kinds of records."""
     career = _career(db, career_id)

@@ -101,28 +101,6 @@ class BinaryReader:
         self.position += 4
         return val
 
-    def read_int32_le(self) -> int:
-        val = struct.unpack_from("<i", self.data, self.position)[0]
-        self.position += 4
-        return val
-
-    def read_float_le(self) -> float:
-        val = struct.unpack_from("<f", self.data, self.position)[0]
-        self.position += 4
-        return val
-
-    def read_null_terminated_string(self, max_length: int) -> str:
-        """Read a null-terminated string up to max_length bytes."""
-        raw = self.data[self.position : self.position + max_length]
-        self.position += max_length
-        null_idx = raw.find(b"\x00")
-        if null_idx >= 0:
-            raw = raw[:null_idx]
-        try:
-            return raw.decode("utf-8", errors="replace")
-        except Exception:
-            return raw.decode("ascii", errors="replace")
-
 
 def _fixed_string(data: bytes, offset: int, length: int) -> str:
     raw = data[offset:offset + length].split(b"\x00", 1)[0]
@@ -385,72 +363,46 @@ class FbChunksParser(SaveParser):
             short_names.append(field_short_name)
             bit_depths.append(bit_depth)
 
-        # Sort fields by bit offset for correct reading order
-        sorted_indices = sorted(range(fields_count), key=lambda k: bit_offsets[k])
+        # Integers are packed bit after bit in the order of their offsets, so where each one
+        # starts is the same in every record: work that out once, then read whole records.
+        lows = self.range_lows.get(table_short_name, {})
+        names, integers, others = [], [], []
+        bit = end = 0
+        for offset, name, field_type, depth in sorted(
+                zip(bit_offsets, short_names, field_types, bit_depths), key=lambda f: f[0]):
+            start = offset >> 3
+            if field_type == 3:  # integer
+                integers.append((bit, (1 << depth) - 1, lows.get(name, 0)))
+                bit += depth
+                end = max(end, (bit + 7) >> 3)
+            else:
+                others.append((len(names), field_type, start, start + (depth >> 3)))
+                integers.append((0, 0, 0))  # holds the place until the real value goes in
+                if field_type == 0:  # string
+                    bit = (start + (depth >> 3)) * 8
+                elif field_type == 4:  # float
+                    bit = (start + 4) * 8
+            names.append(name)
 
-        sorted_field_types = [field_types[i] for i in sorted_indices]
-        sorted_bit_offsets = [bit_offsets[i] for i in sorted_indices]
-        sorted_short_names = [short_names[i] for i in sorted_indices]
-        sorted_bit_depths = [bit_depths[i] for i in sorted_indices]
-
-        # Read records
         records = []
-        for _ in range(valid_records):
-            record = {}
-            current_position = reader.position
-            tmp_byte = 0
-            current_bit_pos = 0
-
-            for field_idx in range(fields_count):
-                field_type = sorted_field_types[field_idx]
-                field_name = sorted_short_names[field_idx]
+        data, position = reader.data, reader.position
+        for at in range(position, position + valid_records * record_size, record_size):
+            if at + end <= len(data):
+                packed = int.from_bytes(data[at:at + end], "little")
+                values = [(packed >> start & mask) + low for start, mask, low in integers]
+            else:  # cut off by the end of the file
+                values = [None] * len(names)
+            for i, field_type, start, stop in others:
                 value = None
-
-                try:
-                    if field_type == 0:  # String
-                        tmp_byte = 0
-                        current_bit_pos = 0
-                        reader.position = current_position + (sorted_bit_offsets[field_idx] >> 3)
-                        str_len = sorted_bit_depths[field_idx] >> 3
-                        start = reader.position
-                        value = reader.read_null_terminated_string(str_len)
-                        if sorted_bit_offsets[field_idx] == 0:
-                            value = _repair_clobbered(reader.data[start:start + str_len], value)
-
-                    elif field_type == 3:  # Integer (bit-packed)
-                        val = 0
-                        start_bit = 0
-                        depth = sorted_bit_depths[field_idx]
-
-                        if current_bit_pos != 0:
-                            start_bit = 8 - current_bit_pos
-                            val = tmp_byte >> current_bit_pos
-
-                        while start_bit < depth:
-                            tmp_byte = reader.read_uint8()
-                            val += tmp_byte << start_bit
-                            start_bit += 8
-
-                        current_bit_pos = (depth + 8 - start_bit) & 7
-                        val &= (1 << depth) - 1
-                        value = val + self.range_lows.get(table_short_name, {}).get(
-                            field_name, 0
-                        )
-
-                    elif field_type == 4:  # Float
-                        reader.position = current_position + (sorted_bit_offsets[field_idx] >> 3)
-                        value = reader.read_float_le()
-
-                    else:
-                        value = None
-
-                except Exception:
-                    value = None
-
-                record[field_name] = value
-
-            reader.position = current_position + record_size
-            records.append(record)
+                if field_type == 0:
+                    text = data[at + start:at + stop]
+                    value = text.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+                    if start == 0:
+                        value = _repair_clobbered(text, value)
+                elif field_type == 4 and at + start + 4 <= len(data):
+                    value = struct.unpack_from("<f", data, at + start)[0]
+                values[i] = value
+            records.append(dict(zip(names, values)))
 
         return records
 

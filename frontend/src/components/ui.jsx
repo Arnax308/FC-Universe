@@ -1,7 +1,9 @@
 import { POSITION_GROUP, ratingTier, statColor } from '../lib/format'
+import { ICONS } from '../lib/icons'
 import { Loader } from './Loading'
 
 export function Icon({ name, className = '', fill = false }) {
+  if (import.meta.env.DEV && !ICONS.includes(name)) console.error(`Add the icon "${name}" to lib/icons.js`)
   return (
     <span
       aria-hidden="true"

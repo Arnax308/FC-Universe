@@ -164,7 +164,8 @@ function CareerSwitcher({ careers, career, onSelect }) {
   )
 }
 
-// The floodlights get to come on once, when the app opens, however fast it loads
+// The floodlights get to come on once, when the app opens, while the page behind them loads
+const LIGHTS_ON = 900 // ms
 let booted = false
 
 export default function Layout() {
@@ -178,7 +179,7 @@ export default function Layout() {
 
   useEffect(() => {
     booted = true
-    const wait = setTimeout(() => setLightsOn(true), 1500)
+    const wait = setTimeout(() => setLightsOn(true), LIGHTS_ON)
     return () => clearTimeout(wait)
   }, [])
 
@@ -208,11 +209,14 @@ export default function Layout() {
   const summary = useApi(career ? `/careers/${career.id}/summary?v=${summaryVersion}` : null, { select: unwrap })
   const headlines = useApi(career ? `/careers/${career.id}/timeline${qs({ limit: 12, event_type: ['trophy', 'transfer', 'award', 'season_review', 'manager_move'] })}&v=${summaryVersion}` : null)
 
-  if ((!careers || !lightsOn) && !loadError) return <BootScreen last={readLastClub()} />
+  const boot = (!careers || !lightsOn) && !loadError && <BootScreen last={readLastClub()} />
+  if (boot && !careers) return <>{boot}{null}</> // the same place as below, so the lights don't start over
 
   const tickerItems = (headlines.data || []).map((e) => e.description)
 
   return (
+    <>
+    {boot}
     <ThemeScope club={career?.team} className="relative isolate min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-flood focus:px-4 focus:py-2 focus:text-night">Skip to content</a>
 
@@ -280,5 +284,6 @@ export default function Layout() {
         </Menu>
       </div>
     </ThemeScope>
+    </>
   )
 }

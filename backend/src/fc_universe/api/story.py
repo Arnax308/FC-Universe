@@ -10,6 +10,7 @@ from fc_universe.api.career_profile import get_career_profile
 from fc_universe.api.common import club_brief, resolve_trophy_icon, season_label, trophy_dict, trophy_rows
 from fc_universe.api.fixtures import EUROPE_ORDER, ORDER, TOP_LEAGUES
 from fc_universe.api.stats import _cached_awards, club_seasons, league_tables, player_brief
+from fc_universe.api.remember import remembered
 from fc_universe.database import get_db
 from fc_universe.models import (
     Career, Club, ClubSeasonStats, Competition, Player, PlayerCompetitionStats, PlayerMove, Season, ShortlistEntry,
@@ -229,7 +230,7 @@ def chapter(career_id: int, year: int, club_id: int, db: Session = Depends(get_d
     }
 
 
-@router.get("/careers/{career_id}/story")
+@remembered(router.get("/careers/{career_id}/story"))
 def story(career_id: int, gender: int = 0, db: Session = Depends(get_db)):
     """The timeline: for every season your own clubs first, then who won what, the biggest deals,
     the award winners, managers on the move and players who retired."""

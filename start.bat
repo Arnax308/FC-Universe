@@ -6,7 +6,7 @@ cd /d "%~dp0"
 
 echo.
 echo  =============================================
-echo     FC UNIVERSE  -  starting backend + frontend
+echo     FC UNIVERSE
 echo  =============================================
 echo.
 
@@ -22,8 +22,9 @@ if not exist "%VENV_PY%" (
     )
 )
 
-rem ---- 2. Backend packages (re-installed only when something is missing) ----
-"%VENV_PY%" -c "import fastapi, uvicorn, sqlalchemy, pydantic_settings, httpx, zstandard" >nul 2>nul
+rem ---- 2. Backend packages (re-installed only when something is missing). Looks them up without
+rem      loading them, which would take several seconds on every start ----
+"%VENV_PY%" -c "from importlib.util import find_spec; raise SystemExit(not all(map(find_spec, ('fastapi', 'uvicorn', 'sqlalchemy', 'pydantic_settings', 'httpx', 'zstandard'))))" >nul 2>nul
 if errorlevel 1 (
     echo [setup] Installing backend packages, this can take a minute ...
     "%VENV_PY%" -m pip install --quiet --upgrade pip
@@ -34,15 +35,8 @@ if errorlevel 1 (
     )
 )
 
-rem ---- 3. Node.js for the frontend ----
-where npm >nul 2>nul
-if errorlevel 1 (
-    echo [error] Node.js was not found. Install it from https://nodejs.org and try again.
-    goto :fail
-)
-
-rem ---- 4. Launch (run.py installs frontend packages if needed and opens the browser) ----
-"%VENV_PY%" run.py
+rem ---- 3. Launch (run.py builds the pages after an update and opens the browser) ----
+"%VENV_PY%" run.py %*
 if errorlevel 1 goto :fail
 exit /b 0
 

@@ -19,6 +19,7 @@ from fc_universe.models import (
     Career, Club, Competition, CompetitionFixture, Player, PlayerMove, PlayerSeasonStats, Season, TimelineEvent,
 )
 from fc_universe.parser.editions import edition_for
+from fc_universe.services.kept import Kept
 from fc_universe.services.nations import NATIONS
 from fc_universe.services.trophies import competition_title, fold, trophy_title, trophy_weight
 
@@ -288,24 +289,23 @@ def competition_title_from_name(name: str | None) -> str | None:
     return GAME_LEAGUES.get(fold(name)) or trophy_title(name)
 
 
-_cache: dict[int, tuple] = {}
+_cache = Kept()
 
 
 def career_honours(db: Session, career: Career) -> CareerHonours:
     """Kept until the career is synced again."""
     from fc_universe.api.stats import _cached_awards
-    stamp = (career.updated_at, career.import_version)
-    hit = _cache.get(career.id)
-    if not hit or hit[0] != stamp:
+
+    def work_out():
         index = CareerHonours(db, career)
         index.add_awards(_cached_awards(db, career.id))
-        hit = (stamp, index)
-        _cache[career.id] = hit
-    return hit[1]
+        return index
+
+    return _cache.get(career.id, (career.updated_at, career.import_version), work_out)
 
 
 def forget(career_id: int) -> None:
-    _cache.pop(career_id, None)
+    _cache.forget(career_id)
 
 
 def tally(honours: list[Honour], limit: int | None = None) -> list[dict]:

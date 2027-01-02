@@ -15,7 +15,7 @@ import threading
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import insert
+from sqlalchemy import bindparam, insert, update
 from sqlalchemy.orm import Session
 
 from fc_universe.models import (
@@ -818,10 +818,13 @@ class ImportService(CareerStatsMixin, FixturesMixin):
         new_rows = []
         if not players:
             return
+        table = PlayerSeasonStats.__table__
         existing = {
-            ps.player_id: ps for ps in
-            self.db.query(PlayerSeasonStats).filter(PlayerSeasonStats.season_id == active_season.id)
+            player_id: (row_id, teams) for row_id, player_id, *teams in
+            self.db.query(table.c.id, table.c.player_id, table.c.club_id, table.c.national_team_id).filter(
+                table.c.season_id == active_season.id)
         }
+        moved = []
         for game_id, link in self.player_links.items():
             player = players.get(game_id)
             if not player:
@@ -829,15 +832,18 @@ class ImportService(CareerStatsMixin, FixturesMixin):
             club = clubs.get(link.get("mCXg"))
             nation = clubs.get(self.national_links.get(game_id))
             club_id, nation_id = club.id if club else None, nation.id if nation else None
-            stats = existing.get(player.id)
-            if not stats:
+            row_id, teams = existing.get(player.id, (None, None))
+            if not row_id:
                 new_rows.append(dict(player_id=player.id, season_id=active_season.id,
                                      club_id=club_id, national_team_id=nation_id))
-            elif (stats.club_id, stats.national_team_id) != (club_id, nation_id):
-                stats.club_id, stats.national_team_id = club_id, nation_id
+            elif teams != [club_id, nation_id]:
+                moved.append(dict(row_id=row_id, club=club_id, nation=nation_id))
             self.player_club_ids[player.id] = club_id
+        if moved:
+            self.db.execute(update(table).where(table.c.id == bindparam("row_id")).values(
+                club_id=bindparam("club"), national_team_id=bindparam("nation")), moved)
         if new_rows:
-            self.db.execute(insert(PlayerSeasonStats), new_rows)
+            self.db.execute(insert(table), new_rows)
 
     # ------------------------------------------------------------------ managers
 

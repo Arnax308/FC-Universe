@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from fc_universe.models import Career, Club, ManagerSeasonHistory, Player, PlayerMove, Season, Transfer
 from fc_universe.parser.editions import edition_for
+from fc_universe.services.kept import Kept
 from fc_universe.services.trophies import fold
 
 FREE_AGENTS = "free agents"
@@ -124,17 +125,12 @@ def _collect(db: Session, career: Career) -> list[Deal]:
     return out
 
 
-_cache: dict[int, tuple] = {}
+_cache = Kept()
 
 
 def career_deals(db: Session, career: Career) -> list[Deal]:
     """Kept until the career is synced again."""
-    stamp = (career.updated_at, career.import_version)
-    hit = _cache.get(career.id)
-    if not hit or hit[0] != stamp:
-        hit = (stamp, _collect(db, career))
-        _cache[career.id] = hit
-    return hit[1]
+    return _cache.get(career.id, (career.updated_at, career.import_version), lambda: _collect(db, career))
 
 
 SORTS = {
