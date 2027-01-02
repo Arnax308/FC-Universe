@@ -15,6 +15,7 @@ from fc_universe.models import (
 )
 from fc_universe.schemas.club import ClubOut
 from fc_universe.services.club_story import record_book, rivalry
+from fc_universe.services.growth import squad_growth
 
 router = APIRouter(tags=["clubs"])
 
@@ -216,6 +217,18 @@ def club_story(career_id: int, club_id: int, db: Session = Depends(get_db)):
                     for k, (p, v) in book["records"].items()},
         "rivalry": derby,
     }
+
+
+@router.get("/careers/{career_id}/clubs/{club_id}/growth")
+def club_growth(career_id: int, club_id: int, db: Session = Depends(get_db)):
+    """What today's squad was rated when the season and the career began."""
+    career = db.get(Career, career_id)
+    if not career:
+        raise HTTPException(status_code=404, detail="Career not found")
+    year = current_season_year(db, career_id)
+    return {"season_year": year, "players": [
+        {**row, "player": {**player_brief(row["player"]), "potential": row["player"].potential}}
+        for row in squad_growth(db, career, club_id, year)]}
 
 
 @router.get("/careers/{career_id}/competitions/{competition_id}/table")

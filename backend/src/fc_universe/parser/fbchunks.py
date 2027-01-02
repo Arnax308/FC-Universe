@@ -267,8 +267,21 @@ class FbChunksParser(SaveParser):
 
         return databases
 
-    def _read_database(self, db_data: bytes) -> dict[str, list[dict]]:
-        """Read a single embedded database and extract all tables.
+    def read_squad_ratings(self, file_path: Path, edition: Edition) -> dict[int, tuple[int, int]]:
+        """{player id: (overall, potential)} from a squad file, the line-ups a career starts from."""
+        data = Path(file_path).read_bytes()
+        if not data.startswith(FBCHUNKS_MAGIC):
+            raise ValueError(f"Not an FBCHUNKS file: {file_path}")
+        self.range_lows = range_lows_for(edition)
+        ratings = {}
+        for db_data in self._find_databases(data):
+            for p in self._read_database(db_data, only="CZUM").get("CZUM", []):  # players
+                if p.get("ykFq") and p.get("UERs"):
+                    ratings[p["ykFq"]] = (p["UERs"], p.get("mpuH"))
+        return ratings
+
+    def _read_database(self, db_data: bytes, only: str | None = None) -> dict[str, list[dict]]:
+        """Read a single embedded database and extract all tables, or ``only`` one.
 
         Returns a dict mapping table short names to lists of records.
         """
@@ -313,6 +326,8 @@ class FbChunksParser(SaveParser):
         # Read each table
         for i in range(table_count):
             short_name = table_short_names[i]
+            if only and short_name != only:
+                continue
 
             reader.position = tables_start_offset + table_offsets[i]
 

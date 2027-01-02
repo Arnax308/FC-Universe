@@ -15,6 +15,7 @@ from fc_universe.models.manager_history import ManagerSeasonHistory
 from fc_universe.models.competition_stats import PlayerCompetitionStats, CompetitionChampion
 from fc_universe.models.fixtures import CompetitionFixture, CompetitionTableRow
 from fc_universe.models.shortlist import ShortlistEntry
+from fc_universe.models.rating import PlayerRating
 
 __all__ = [
     "Career",
@@ -37,5 +38,6 @@ __all__ = [
     "CompetitionFixture",
     "CompetitionTableRow",
     "ShortlistEntry",
+    "PlayerRating",
 ]
 

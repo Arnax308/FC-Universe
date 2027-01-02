@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { useApi } from './lib/api'
 import { formatFee, playerName, seasonLabel, statColor } from './lib/format'
 import { FutCard, LowerThird, PitchLines, ThemeScope } from './components/broadcast'
+import { GrowthChart } from './components/growth'
 import { ClubCrest, TrophyImage } from './components/media'
 import { HonourChip, RoleChip, StarButton } from './components/players'
 import RenameTrophy from './components/RenameTrophy'
@@ -32,7 +33,7 @@ function Radar({ player }) {
   }
   const poly = axes.map((a, i) => pt(i, a.value).join(',')).join(' ')
   return (
-    <svg viewBox="0 0 220 220" className="mx-auto w-full max-w-xs" role="img" aria-label={axes.map((a) => `${a.label} ${a.value}`).join(', ')}>
+    <svg viewBox="0 -20 220 260" className="mx-auto w-full max-w-xs" role="img" aria-label={axes.map((a) => `${a.label} ${a.value}`).join(', ')}>
       {[33, 66, 99].map((ring) => (
         <polygon key={ring} points={axes.map((_, i) => pt(i, ring).join(',')).join(' ')} fill="none" stroke="rgb(255 255 255 / .12)" />
       ))}
@@ -341,6 +342,8 @@ function Profile({ data, careerId, onChanged }) {
               ))}
             </div>
           </section>
+
+          <GrowthChart points={data.growth} potential={player.potential} />
 
           <SeasonStats stats={stats} totals={data.career_totals} isGk={isGk} />
 

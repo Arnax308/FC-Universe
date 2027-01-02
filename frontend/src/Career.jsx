@@ -7,6 +7,7 @@ import { AwardCard } from './components/awards'
 import CareerCard from './components/CareerCard'
 import { DealRow } from './components/deals'
 import Emblem from './components/Emblem'
+import { MostImproved } from './components/growth'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { LeagueTable } from './components/matches'
 import { Async, EmptyState, Icon, PositionChip, SectionBanner } from './components/ui'
@@ -219,6 +220,8 @@ function Chapter({ careerId, chapter }) {
                 </ul>
               </section>
             )}
+
+            {c.is_current && <MostImproved careerId={careerId} clubId={c.club.id} />}
 
             {(c.table || c.cup_runs.length > 0) && (
               <div className={`grid grid-cols-[minmax(0,1fr)] gap-8 ${c.table && c.cup_runs.length ? 'xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}`}>

@@ -14,6 +14,7 @@ from fc_universe.models import (
 )
 from fc_universe.parser.editions import edition_for
 from fc_universe.schemas.player import PlayerOut
+from fc_universe.services.growth import player_growth
 from fc_universe.services.honours import ClubFinder, Honour, career_honours, real_honours, tally
 from fc_universe.services.moves import career_path
 from fc_universe.services.roles import unpack_roles
@@ -278,6 +279,7 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
         "current_season_year": year,
         "stats": stats,
         "career_totals": career_totals,
+        "growth": player_growth(db, career, player),
         "national_team": club_brief(current_nation),
         "transfers": transfers,
         "roles": unpack_roles(player.roles),

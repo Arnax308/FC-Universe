@@ -6,6 +6,7 @@ import { ClubBackdrop, PitchLines, PlayerRow, ThemeScope } from './components/br
 import { RecordBook, Rivalry, StarPlayer } from './components/clubStory'
 import { DealRow } from './components/deals'
 import Emblem from './components/Emblem'
+import { MostImproved } from './components/growth'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { MatchList } from './components/matches'
 import RenameTrophy from './components/RenameTrophy'
@@ -341,6 +342,8 @@ function Club({ club, careerId, onChanged }) {
         )}
 
         {tab === 'squad' && (
+          <div className="space-y-8">
+          <MostImproved careerId={careerId} clubId={club.id} />
           <Async state={squad} loadingLabel="Checking the squad list">
             {(list) => list.length ? (
               <div className="panel grid gap-x-6 p-3 md:grid-cols-2">
@@ -348,6 +351,7 @@ function Club({ club, careerId, onChanged }) {
               </div>
             ) : <EmptyState icon="groups" title="No registered players" />}
           </Async>
+          </div>
         )}
 
         {tab === 'matches' && <Matches careerId={careerId} clubId={club.id} />}

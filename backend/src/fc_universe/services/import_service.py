@@ -41,6 +41,7 @@ from fc_universe.services.competitions import (
     asset_from_shortname, known_cups,
 )
 from fc_universe.services.fixtures import FixturesMixin
+from fc_universe.services.growth import record_ratings
 from fc_universe.services.nations import nation_for
 from fc_universe.services.roles import pack_roles
 from fc_universe.services.shortlist import record_changes
@@ -50,7 +51,7 @@ logger = logging.getLogger(__name__)
 _import_lock = threading.Lock()
 
 # Raise when an import would now read a save differently, so synced careers are read again once.
-IMPORT_VERSION = 5
+IMPORT_VERSION = 6
 
 # Season 1 of every FC 26 career is 2025/26, of FC 27 2026/27 (season numbers in the save are 1-based).
 BASE_SEASON_YEAR = 2025
@@ -464,7 +465,11 @@ class ImportService(CareerStatsMixin, FixturesMixin):
         # 14. Ballon d'Or, Golden Boots and Players of the Season for finished seasons
         self._award_events()
 
-        # 15. Starred players: keep what changed since the last sync
+        # 15. Ratings that changed since the last sync, and the ones known from before it
+        record_ratings(self.db, career, self._ratings_before, career.game_date, raw.get("DyYs", []),
+                       current_year, self.game_date)
+
+        # 16. Starred players: keep what changed since the last sync
         career.game_date = self.game_date
         record_changes(self.db, career)
 
@@ -570,6 +575,7 @@ class ImportService(CareerStatsMixin, FixturesMixin):
         ledger_fees = {r["player_id"]: r["fee"] for r in sorted(ledger, key=lambda r: r["date"]) if r["fee"]}
 
         players = {p.game_id: p for p in self.db.query(Player).filter(Player.career_id == career.id)}
+        self._ratings_before = {p.id: (p.overall, p.potential) for p in players.values() if not p.is_retired}
         user_club = clubs.get(career.team_id)
         pending_transfers = []
         ended_spells = []
