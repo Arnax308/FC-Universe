@@ -23,14 +23,9 @@ function byMatchday(fixtures) {
   return [...days.values()].sort((a, b) => a.id - b.id)
 }
 
-/** The match to put on the poster: your club's, otherwise the one between the best placed clubs. */
-function headline(fixtures, clubId, tables) {
-  const mine = fixtures.find((f) => f.home?.id === clubId || f.away?.id === clubId)
-  if (mine || !tables.length) return mine || fixtures[0]
-  const place = Object.fromEntries(tables.flatMap((t) => t.rows.map((r) => [r.club?.id, r.position])))
-  const rank = (f) => (place[f.home?.id] || 99) + (place[f.away?.id] || 99)
-  return [...fixtures].sort((a, b) => rank(a) - rank(b))[0]
-}
+/** The match to put on the poster: your club's, or a final. Any other pick would be random. */
+const headline = (stage, fixtures, clubId) => fixtures.find((f) => f.home?.id === clubId || f.away?.id === clubId)
+  || (stage.fixtures.length === 1 ? fixtures[0] : null)
 
 function DaySwitch({ days, day, twoLegs, onPick }) {
   const at = days.indexOf(day)
@@ -56,12 +51,12 @@ function Stage({ stage, clubId, european }) {
   const [picked, setPicked] = useState(null)
   const days = byMatchday(stage.fixtures)
   const day = days.find((d) => d.id === picked) || current(days)
-  const top = headline(day.fixtures, clubId, stage.tables)
+  const top = headline(stage, day.fixtures, clubId)
   const others = day.fixtures.filter((f) => f !== top)
   return (
     <div className="space-y-6">
       {days.length > 1 && <DaySwitch days={days} day={day} twoLegs={!stage.tables.length && days.length === 2} onPick={setPicked} />}
-      <MatchPoster f={top} />
+      {top && <MatchPoster f={top} />}
       <div className={stage.tables.length ? 'grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-6 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]' : ''}>
         {others.length > 0 && <div className="2xl:order-2"><MatchList fixtures={others} clubId={clubId} wide={!stage.tables.length} /></div>}
         {stage.tables.length > 0 && (
@@ -114,7 +109,7 @@ function Shelf({ list, comp, onPick }) {
     if (on) row.current.scrollTo({ left: on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' })
   }, [comp.id, list.length])
   return (
-    <div ref={row} className="relative flex gap-1 overflow-x-auto pb-1 pt-3">
+    <div ref={row} className="relative flex gap-1 overflow-x-auto pb-1 pt-3 scrollbar-none">
       {list.map((c) => {
         const on = c.id === comp.id
         return (

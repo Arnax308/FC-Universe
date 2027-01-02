@@ -495,12 +495,18 @@ class FbChunksParser(SaveParser):
         except Exception as e:
             logger.warning(f"Failed to read fixtures: {e}")
             engine = {}
+        try:
+            season_stats = compengine.read_season_stats(payload)
+        except Exception as e:
+            logger.warning(f"Failed to read this season's stats: {e}")
+            season_stats = []
 
         parsed = ParsedSaveData(
             header=header,
             raw_tables=all_tables,
             leaderboards=leaderboards,
             player_stats=player_stats,
+            season_stats=season_stats,
             engine=engine,
             transfer_ledger=ledger,
         )

@@ -103,6 +103,7 @@ function SeasonStats({ stats, totals, isGk }) {
               {stats.map((s) => {
                 const expanded = open === s.season_year
                 const canOpen = s.competitions.length > 0
+                const moved = new Set(s.competitions.map((c) => c.club?.id)).size > 1 // played for two clubs that season
                 return (
                   <FragmentRows key={`${s.season_year}-${s.club_name}`}>
                     <tr className={`border-t border-white/5 ${canOpen ? 'cursor-pointer hover:bg-white/5' : ''}`} onClick={() => canOpen && setOpen(expanded ? null : s.season_year)}>
@@ -110,6 +111,7 @@ function SeasonStats({ stats, totals, isGk }) {
                         <span className="flex items-center gap-1">
                           {canOpen && <Icon name={expanded ? 'expand_less' : 'expand_more'} className="text-lg text-chalk-dim" />}
                           <span className="num text-lg">{seasonLabel(s.season_year)}</span>
+                          {s.so_far && canOpen && <span className="ml-1 text-sm text-chalk-dim">so far</span>}
                         </span>
                       </td>
                       <td className="px-3 py-3">
@@ -128,7 +130,9 @@ function SeasonStats({ stats, totals, isGk }) {
                     {expanded && s.competitions.map((c) => (
                       <tr key={c.name} className="bg-black/30 text-sm">
                         <td className="px-5 py-2" />
-                        <td className="px-3 py-2 text-chalk-dim">{c.name}</td>
+                        <td className="px-3 py-2 text-chalk-dim">
+                          <span className="flex items-center gap-2">{moved && <ClubCrest club={c.club} className="h-5 w-5" />}{c.name}</span>
+                        </td>
                         {cols.map(([k]) => <td key={k} className="num px-3 py-2 text-right text-lg">{n(c[k])}</td>)}
                         <td className="px-3 py-2 text-right text-chalk-dim">{n(c.yellow_cards)} / {n(c.red_cards)}</td>
                         <td className="num px-5 py-2 text-right">{c.avg_rating ? c.avg_rating.toFixed(2) : '—'}</td>
@@ -139,7 +143,7 @@ function SeasonStats({ stats, totals, isGk }) {
               })}
             </tbody>
           </table>
-          {!tracked.length && <p className="px-5 py-4 text-chalk-dim">No numbers yet — a season’s stats arrive once it is over and you sync the save.</p>}
+          {!tracked.length && <p className="px-5 py-4 text-chalk-dim">No numbers yet — they arrive when you sync a save in which they have played.</p>}
         </div>
       ) : <p className="p-5 text-chalk-dim">No stats recorded yet.</p>}
     </section>

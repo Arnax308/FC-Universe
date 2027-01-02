@@ -10,8 +10,8 @@ from sqlalchemy.pool import StaticPool
 from fc_universe.api import clubs, fixtures, players, scouting
 from fc_universe.database import Base, get_db
 from fc_universe.models import (
-    Career, Club, Competition, CompetitionFixture, Player, PlayerCompetitionStats, PlayerMove, Season, ShortlistEntry,
-    TimelineEvent, Transfer,
+    Career, Club, Competition, CompetitionFixture, Player, PlayerCompetitionStats, PlayerMove, PlayerSeasonStats, Season,
+    ShortlistEntry, TimelineEvent, Transfer,
 )
 from fc_universe.services import honours, import_service, moves, shortlist
 from fc_universe.services.career_admin import delete_career
@@ -158,6 +158,43 @@ def test_a_real_move_in_the_first_summer_needs_the_save_to_agree(world, monkeypa
     world.star.previous_club_id = None
     world.db.commit()
     assert path() == [(2029, "Manchester City", False), (2023, "FC Old", True)]
+
+
+def test_a_title_belongs_to_whoever_was_there_that_day(world):
+    """City win the super cup in August and sell one player and sign another in January."""
+    w = world
+    super_cup = Competition(career_id=w.cid, game_id=132, name="UEFA Super Cup", type="continental")
+    league_cup = Competition(career_id=w.cid, game_id=630, name="EFL Cup", type="cup")
+    w.db.add_all([super_cup, league_cup])
+    w.db.flush()
+    season = w.seasons[2029]
+
+    def player(game_id, name, club, before, joined):
+        p = Player(career_id=w.cid, game_id=game_id, known_name=name, birth_year=2001, overall=85, gender=0,
+                   current_club_id=club.id, previous_club_id=before.id, joined_on=joined)
+        w.db.add(p)
+        w.db.flush()
+        w.db.add(PlayerSeasonStats(player_id=p.id, season_id=season.id, club_id=club.id))
+        return p
+
+    signed = player(1, "January signing", w.city, w.psg, 20300109)
+    sold = player(2, "January sale", w.psg, w.city, 20300109)
+    w.db.add(PlayerSeasonStats(player_id=w.star.id, season_id=season.id, club_id=w.city.id))  # there since 1 August
+    for comp in (super_cup, league_cup):
+        w.db.add(TimelineEvent(career_id=w.cid, season_id=season.id, event_type="honour", related_club_id=w.city.id,
+                               related_competition_id=comp.id, description="City win"))
+    w.db.add(CompetitionFixture(
+        career_id=w.cid, season_id=season.id, competition_id=league_cup.id, comp_obj_id=627, stage_id=1, stage="Final",
+        group="", matchday=1, date=20300321, time=1500, home_club_id=w.city.id, away_club_id=w.psg.id, home_goals=1,
+        away_goals=0, status="FT"))
+    w.db.commit()
+
+    def won(p):
+        return sorted(h.title for h in honours.CareerHonours(w.db, w.career).players.get(p.id, []) if h.club_id == w.city.id)
+
+    assert won(w.star) == ["EFL Cup", "UEFA Super Cup"]
+    assert won(signed) == ["EFL Cup"]
+    assert won(sold) == ["UEFA Super Cup"]
 
 
 def test_symbols_alone_suggest_nothing(world):

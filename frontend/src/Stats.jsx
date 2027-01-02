@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
-import { seasonLabel } from './lib/format'
+import { formatGameDate, seasonLabel } from './lib/format'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { Async, EmptyState, Icon, PageHeader, PillGroup, PositionChip, SectionBanner, Tabs } from './components/ui'
 
@@ -84,9 +84,9 @@ function Leaderboards({ careerId }) {
             {BOARDS.map((b) => <Board key={b.stat} {...b} rows={data.leaders[b.stat] || []} />)}
           </div>
           <p className="mt-4 text-sm text-chalk-dim">
-            <Icon name="info" className="align-middle text-base" /> {data.full_stats
+            <Icon name="info" className="align-middle text-base" /> {data.so_far && `This season so far, up to ${formatGameDate(data.so_far)}. `}{data.full_stats
               ? 'Every player in the leagues and cups your game simulates in full. Ratings need 40% of the games to count.'
-              : 'FC 26 saves the top 20 per stat in each competition, so totals cover the players who made those lists.'} Every season you sync is kept here for good.
+              : 'For a finished season, FC 26 only keeps the top 20 per stat in each competition, so totals cover the players who made those lists. Sync while a season is on to keep everyone’s.'} Every season you sync is kept here for good.
           </p>
         </div>
       )}

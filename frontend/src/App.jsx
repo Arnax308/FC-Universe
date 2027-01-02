@@ -28,6 +28,7 @@ function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<Careers />} />
           <Route path="careers" element={<Careers />} />
+          <Route path="fc/:number" element={<Careers />} />
           <Route path="scouting" element={<Scouting />} />
           <Route path="stats" element={<Stats />} />
           <Route path="competitions" element={<Competitions />} />

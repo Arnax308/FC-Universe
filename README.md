@@ -34,6 +34,7 @@ Double-click `start.bat` on Windows to run it. It needs Python 3.12+ and Node.js
   is used here.
 - Real-life honours and club careers: [English Wikipedia](https://en.wikipedia.org), CC BY-SA 4.0.
 - Player faces and club badges are loaded from SoFIFA and FUTWIZ.
+- Most trophy photos are from [TheSportsDB](https://www.thesportsdb.com), cut out by its community.
 
 FC Universe is a fan project and is not affiliated with or endorsed by Electronic Arts.
 

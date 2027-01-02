@@ -99,11 +99,13 @@ def leaders(career_id: int, season: int | None = None, competition: int | None =
                 for pid, cid, line in ranked[:limit]]
 
     career = db.get(Career, career_id)
+    full = edition_for(career.game_version if career else None).full_stats or len(rows) > 120 * len(comps)
     return {
         "seasons": years,
         "season": season,
         "season_label": season_label(season),
-        "full_stats": edition_for(career.game_version if career else None).full_stats,
+        "full_stats": full,  # not just each competition's top 20s
+        "so_far": career.game_date if career and season_row.is_current else None,
         "competitions": competitions,
         "competition": competition,
         "leaders": {stat: board(stat) for stat in ("goals", "assists", "clean_sheets", "avg_rating", "appearances")},

@@ -52,12 +52,34 @@ def resolve_trophy_icon(name: str) -> str | None:
     return f"/api/images/trophy/{icon}" if icon else None
 
 
-TROPHY_ICONS = {
+TROPHY_ICONS = {  # title -> data/image_cache/trophies/<name>.png
     "UEFA Champions League": "ucl", "UEFA Women's Champions League": "ucl", "UEFA Europa League": "uel",
-    "UEFA Conference League": "uecl", "Premier League": "pl", "Bundesliga": "bundesliga", "2. Bundesliga": "bundesliga",
-    "Serie A": "seria_a", "La Liga": "la_liga", "Copa del Rey": "copa_del_rey", "Supercopa de España": "copa_del_rey",
-    "Coppa Italia": "coppa_italia", "DFB-Pokal": "dfb_pokal", "EFL Cup": "carabao", "Ligue 1": "ligue_1",
-    "Coupe de France": "coupe_de_france", "FA Cup": "fa", "FA Community Shield": "fa",
+    "UEFA Conference League": "uecl", "UEFA Super Cup": "uefa_super_cup", "FIFA Club World Cup": "club_world_cup",
+    "FIFA World Cup": "world_cup", "UEFA European Championship": "euro",
+    "Copa Libertadores": "libertadores", "CONMEBOL Libertadores": "libertadores", "Libertadores": "libertadores",
+    "Copa Sudamericana": "sudamericana", "CONMEBOL Sudamericana": "sudamericana", "Sudamericana": "sudamericana",
+    "Premier League": "pl", "EFL Championship": "championship", "EFL League One": "league_one",
+    "EFL League Two": "league_two", "FA Cup": "fa", "EFL Cup": "carabao", "EFL Trophy": "efl_trophy",
+    "FA Community Shield": "community_shield", "Women's Super League": "wsl",
+    "La Liga": "la_liga", "Segunda División": "segunda", "Copa del Rey": "copa_del_rey",
+    "Supercopa de España": "supercopa", "Liga F": "liga_f",
+    "Bundesliga": "bundesliga", "2. Bundesliga": "bundesliga_2", "DFB-Pokal": "dfb_pokal", "DFL-Supercup": "dfl_supercup",
+    "Frauen-Bundesliga": "frauen_bundesliga",
+    "Serie A": "seria_a", "Serie B": "serie_b", "Coppa Italia": "coppa_italia", "Supercoppa Italiana": "supercoppa_italiana",
+    "Ligue 1": "ligue_1", "Ligue 2": "ligue_2", "Coupe de France": "coupe_de_france",
+    "Trophée des Champions": "trophee_des_champions",
+    "Eredivisie": "eredivisie", "KNVB Beker": "knvb_beker", "Primeira Liga": "primeira_liga",
+    "Taça de Portugal": "taca_de_portugal", "Belgian Pro League": "belgian_pro_league", "Belgian Cup": "belgian_cup",
+    "Scottish Premiership": "scottish_premiership", "Scottish Cup": "scottish_cup",
+    "Austrian Bundesliga": "austrian_bundesliga", "Austrian Cup": "austrian_cup",
+    "Swiss Super League": "swiss_super_league", "Swiss Cup": "swiss_cup", "Süper Lig": "super_lig",
+    "Danish Superliga": "danish_superliga", "Allsvenskan": "allsvenskan", "Svenska Cupen": "svenska_cupen",
+    "Eliteserien": "eliteserien", "Ekstraklasa": "ekstraklasa", "Romanian Liga I": "romania",
+    "League of Ireland Premier Division": "league_of_ireland",
+    "Major League Soccer": "mls", "U.S. Open Cup": "us_open_cup", "National Women's Soccer League": "nwsl",
+    "Liga MX Apertura": "liga_mx", "Liga MX Clausura": "liga_mx", "Mexico Liga MX": "liga_mx",
+    "Argentine Primera División": "argentina", "Saudi Pro League": "saudi", "K League 1": "k_league",
+    "Chinese Super League": "chinese_super_league", "A-League Men": "a_league",
 }
 
 

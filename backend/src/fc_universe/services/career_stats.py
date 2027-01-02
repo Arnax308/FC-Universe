@@ -4,7 +4,8 @@ EA's stats blocks always describe the season before the current one: they are wr
 season rolls over and stay untouched until the next rollover (a February 2026 save still lists
 the 2024 Community Shield). So each sync files them under last season, and a career synced once
 a season keeps every season. FC 26 stores each competition's top 20 per stat; FC 27 stores a
-line for every player.
+line for every player. The season being played is read from the competition engine instead
+(_ingest_season_stats), and the blocks replace it once it is over.
 
 League tables work differently: EA zeroes them for the whole season and only
 previousyeartableposition says how the last one ended (see ImportService._import_club_stats).
@@ -116,18 +117,35 @@ class CareerStatsMixin:
 
     def _ingest_leaderboards(self, boards: dict, player_stats: list[dict] = ()) -> None:
         """Store EA's stats blocks as last season's per-competition player stats."""
-        by_comp = self._board_lines(boards, player_stats)
         season = self.seasons.get(self.current_year - 1)
-        current = self.seasons.get(self.current_year)
-        rows = self.db.query(PlayerCompetitionStats).filter(PlayerCompetitionStats.career_id == self.career.id)
-        if current:  # older versions filed some cups one season late
-            rows.filter(PlayerCompetitionStats.season_id == current.id).delete(synchronize_session=False)
+        by_comp = self._board_lines(boards, player_stats)
         if not season or not by_comp:
             return  # first season: the numbers are from before the career
         # FC 26 boards only know a player's club today; the season's own record is better.
         season_clubs = dict(self.db.query(PlayerSeasonStats.player_id, PlayerSeasonStats.club_id).filter(
             PlayerSeasonStats.season_id == season.id)) if boards else {}
+        self._store_lines(season, by_comp, season_clubs, partial=bool(boards))
 
+    def _ingest_season_stats(self, lines: list[dict], engine: dict) -> None:
+        """This season's numbers so far, from the competition engine (parser/compengine.py)."""
+        season = self.seasons.get(self.current_year)
+        # Some competitions keep an old season around, and in the summer all of them do
+        first_day = self.current_year * 10000 + 701
+        live = {f["comp_obj_id"] for f in engine.get("fixtures", []) if f["date"] >= first_day}
+        by_comp = defaultdict(list)
+        for line in lines:
+            if line["comp_obj_id"] in live:
+                by_comp[line["comp_obj_id"]].append(line)
+        if season and by_comp:
+            self.db.query(PlayerCompetitionStats).filter(
+                PlayerCompetitionStats.season_id == season.id).delete(synchronize_session=False)
+            self._store_lines(season, by_comp, {})
+
+    def _store_lines(self, season, by_comp: dict[int, list[dict]], season_clubs: dict[int, int],
+                     partial: bool = False) -> None:
+        """Replace a season's rows in the given competitions. ``partial`` lines (FC 26's top 20s)
+        only correct the rows on file instead."""
+        stats = PlayerCompetitionStats
         new_rows = []
         for comp_obj, lines in by_comp.items():
             comp, comp_name, comp_type = self._board_competition(comp_obj, lines)
@@ -160,9 +178,15 @@ class CareerStatsMixin:
                     old["club_id"], old["_most"] = club_id, apps
             if not merged:
                 continue
-            # The block is the season's final word on this competition, so it replaces older rows.
-            rows.filter(PlayerCompetitionStats.season_id == season.id,
-                        PlayerCompetitionStats.comp_obj_id == comp_obj).delete(synchronize_session=False)
+            on_file = self.db.query(stats).filter(stats.season_id == season.id, stats.comp_obj_id == comp_obj)
+            if partial:
+                for row in on_file:
+                    values = merged.pop(row.player_id, None) or {}
+                    for field in (*COUNT_FIELDS, "avg_rating"):
+                        if values.get(field) is not None:
+                            setattr(row, field, values[field])
+            else:
+                on_file.delete(synchronize_session=False)
             for player_id, values in merged.items():
                 values.pop("_most")
                 new_rows.append(dict(

@@ -59,6 +59,9 @@ export function byGame(careers) {
   return Object.entries(games).sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
 }
 
+/** "FC 27" -> its page */
+export const gamePath = (label) => `/fc/${label.replace(/\D/g, '')}`
+
 /** 20290901 -> "1 Sep 2029" */
 export const formatGameDate = (n) => new Date(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, n % 100)
   .toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })

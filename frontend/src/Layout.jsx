@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiGet, qs, unwrap, useApi } from './lib/api'
 import { ClubBackdrop, ThemeScope, Ticker } from './components/broadcast'
 import LiquidGlass from './components/LiquidGlass'
 import { ClubCrest } from './components/media'
 import { Icon, Loader } from './components/ui'
 import ErrorBoundary from './components/ErrorBoundary'
-import { byGame } from './lib/format'
+import { byGame, gamePath } from './lib/format'
 
 const NAV = [
-  { to: '/', label: 'Universes', icon: 'public', end: true },
+  { to: '/', label: 'Universes', icon: 'public' },
   { to: '/career', label: 'Legacy', icon: 'military_tech' },
   { to: '/stats', label: 'Stats', icon: 'leaderboard' },
   { to: '/competitions', label: 'Fixtures', icon: 'event' },
@@ -40,11 +40,14 @@ function Menu({ upright, className, linkClass, children }) {
   return (
     <nav ref={nav} aria-label="Main" className={`relative flex ${className}`}>
       {drop && <span aria-hidden="true" className="glass-drop absolute left-0 top-0 rounded-[1.15rem]" style={drop} />}
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `relative rounded-[1.15rem] font-head uppercase transition-colors duration-300 ${linkClass} ${isActive ? 'text-club-ink' : 'text-chalk hover:bg-white/10'}`}>
-          {children(n)}
-        </NavLink>
-      ))}
+      {NAV.map((n) => {
+        const on = n.to === '/' ? /^\/($|careers|fc\/)/.test(pathname) : pathname === n.to || pathname.startsWith(`${n.to}/`)
+        return (
+          <Link key={n.to} to={n.to} aria-current={on ? 'page' : undefined} className={`relative rounded-[1.15rem] font-head uppercase transition-colors duration-300 ${linkClass} ${on ? 'text-club-ink' : 'text-chalk hover:bg-white/10'}`}>
+            {children(n)}
+          </Link>
+        )
+      })}
     </nav>
   )
 }
@@ -120,7 +123,7 @@ function CareerSwitcher({ careers, career, onSelect }) {
         <LiquidGlass radius={24} blur={14} />
         <ul role="listbox" aria-label="Choose career" className="relative max-h-[70vh] overflow-y-auto rounded-3xl py-2">
           {byGame(careers).flatMap(([game, list]) => [
-            <li key={game} role="presentation" className="label px-4 py-1.5 text-flood">{game}</li>,
+            <li key={game} role="presentation" className="px-4 py-1.5"><Link to={gamePath(game)} onClick={() => setOpen(false)} className="label text-flood hover:underline">{game}</Link></li>,
             ...list.map((c) => (
             <li key={c.id} role="option" aria-selected={c.id === career?.id}>
               <button

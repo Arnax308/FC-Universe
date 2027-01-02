@@ -238,7 +238,7 @@ function SeasonHistory({ careerId, clubId }) {
                             ))}
                           </tbody>
                         </table>
-                        <p className="mt-2 text-xs text-chalk-dim">Everyone the game kept numbers for that season (FC 26 only keeps each competition’s top 20s).</p>
+                        <p className="mt-2 text-xs text-chalk-dim">Everyone the game kept numbers for that season. FC 26 drops all but each competition’s top 20s when a season ends, so sync before then to keep everyone’s.</p>
                       </div>
                     ) : <p className="text-chalk-dim">No player numbers were tracked for this season.</p>}
                   </div>

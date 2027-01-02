@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 _import_lock = threading.Lock()
 
 # Raise when an import would now read a save differently, so synced careers are read again once.
-IMPORT_VERSION = 4
+IMPORT_VERSION = 5
 
 # Season 1 of every FC 26 career is 2025/26, of FC 27 2026/27 (season numbers in the save are 1-based).
 BASE_SEASON_YEAR = 2025
@@ -452,6 +452,7 @@ class ImportService(CareerStatsMixin, FixturesMixin):
 
         # 12. Per-competition season stats (goals, assists, clean sheets...) and transfer fees
         self._ingest_leaderboards(parsed_data.leaderboards, parsed_data.player_stats)
+        self._ingest_season_stats(parsed_data.season_stats, parsed_data.engine)
         self._recompute_season_totals()
         self._import_transfer_ledger(parsed_data.transfer_ledger)
         self.db.flush()

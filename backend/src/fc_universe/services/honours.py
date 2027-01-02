@@ -1,7 +1,7 @@
 """What players have won: inside a career, and in real life before it began.
 
-Career team titles count when the player was at the club (or in the national squad) as the season
-ended. Real honours ship with the app in data/real_honours.json.gz (see tools/) and stop at the
+Career team titles count when the player was at the club on the day the title was decided, or in the
+national squad that season. Real honours ship with the app in data/real_honours.json.gz (see tools/) and stop at the
 career's first season.
 """
 
@@ -16,7 +16,7 @@ from typing import NamedTuple
 from sqlalchemy.orm import Session
 
 from fc_universe.models import (
-    Career, Club, Competition, Player, PlayerMove, PlayerSeasonStats, Season, TimelineEvent,
+    Career, Club, Competition, CompetitionFixture, Player, PlayerMove, PlayerSeasonStats, Season, TimelineEvent,
 )
 from fc_universe.parser.editions import edition_for
 from fc_universe.services.nations import NATIONS
@@ -166,16 +166,42 @@ def real_year_counts(year: int, base_year: int, team: str, title: str) -> bool:
     return year < base_year or (year == base_year and bool(_BY_JULY.search(fold(title))))
 
 
+# When a competition is decided if its final isn't on file: (name, years after the season's first, mmdd)
+_DECIDED = [(re.compile(pattern), later, day) for pattern, later, day in (
+    (r"supercopa de esp|supercoppa|trophee des champions", 1, 107),
+    (r"super ?cup|supercopa|community shield", 0, 815),
+    (r"apertura", 0, 1221),
+    (r"^efl cup|carabao|league cup", 1, 321),
+    (r"", 1, SEASON_OVER),
+)]
+
+
+def decided_on(name: str, year: int) -> int:
+    """Usual day (yyyymmdd) a competition is won in the season that starts in ``year``."""
+    later, day = next((later, day) for pattern, later, day in _DECIDED if pattern.search(fold(name)))
+    return (year + later) * 10000 + day
+
+
+def final_days(db: Session, career_id: int) -> dict[tuple[int, int], int]:
+    """{(competition id, season id): day of the final} for the finals on file."""
+    f = CompetitionFixture
+    out = {}
+    for comp, season, stage, date in db.query(f.competition_id, f.season_id, f.stage, f.date).filter(
+            f.career_id == career_id, f.status.isnot(None), f.stage.ilike("%final%")):
+        if re.search(r"(^|\s)finals?$", stage.lower()) and "semi" not in stage.lower() and "quarter" not in stage.lower():
+            out[(comp, season)] = max(date, out.get((comp, season), 0))
+    return out
+
+
 def club_spells(player, moves: list[PlayerMove]) -> list[tuple[int, int, int]]:
     """[(club id, from date, until date)] the save vouches for."""
     out = [(m.to_club_id, m.joined_on or 0, m.left_on or 99999999) for m in moves if m.to_club_id]
     if player.joined_on and player.current_club_id:
         at = player.loan_from_id or player.current_club_id
         out.append((at, player.joined_on, 99999999))
-        # A summer signing was still at the old club when the season before ended
-        year, day = divmod(player.joined_on, 10000)
-        if player.previous_club_id and 601 <= day <= 930:
-            out.append((player.previous_club_id, year * 10000 + 501, year * 10000 + SEASON_OVER))
+        # When they joined the old club isn't known: take it they were there from the summer before
+        if player.previous_club_id and player.previous_club_id not in {club for club, *_ in out}:
+            out.append((player.previous_club_id, (player.joined_on // 10000 - 1) * 10000 + 701, player.joined_on - 1))
     return out
 
 
@@ -188,49 +214,59 @@ class CareerHonours:
         current = next((s.year for s in seasons.values() if s.is_current), self.base_year)
         self.players: dict[int, list[Honour]] = defaultdict(list)
 
-        won = defaultdict(list)  # (club id, season year) -> [(title, kind, competition id)]
+        finals = final_days(db, career.id)
+        won = defaultdict(list)  # club id -> [(season year, day decided, title, kind, competition id)]
         events = db.query(TimelineEvent, Competition).join(
             Competition, Competition.id == TimelineEvent.related_competition_id).filter(
             TimelineEvent.career_id == career.id, TimelineEvent.event_type.in_(("trophy", "honour")))
         for e, comp in events:
             if e.season_id in seasons and e.related_club_id:
+                year = seasons[e.season_id].year
+                day = finals.get((comp.id, e.season_id)) or decided_on(comp.name, year)
                 kind = "international" if comp.type == "international" else "club"
-                won[(e.related_club_id, seasons[e.season_id].year)].append((competition_title(comp), kind, comp.id))
-        winners = {club for club, _ in won}
+                won[e.related_club_id].append((year, day, competition_title(comp), kind, comp.id))
+        if not won:
+            return
 
-        at = defaultdict(set)  # player id -> {(club id, season year)}
-        years_seen = defaultdict(set)
-        if won:
-            rows = db.query(PlayerSeasonStats.player_id, PlayerSeasonStats.season_id, PlayerSeasonStats.club_id,
-                            PlayerSeasonStats.national_team_id).filter(PlayerSeasonStats.season_id.in_(seasons))
-            rows = [(pid, seasons[sid].year, club, nation) for pid, sid, club, nation in rows]
-            for pid, year, *_ in rows:
-                years_seen[pid].add(year)
-            dated = {pid for pid, in db.query(Player.id).filter(Player.career_id == career.id, Player.joined_on.isnot(None))}
-            for pid, year, club, nation in rows:
-                for cid in (club, nation):
-                    if cid in winners:
-                        at[pid].add((cid, year))
-                        # Titles are often first seen in the next pre-season, before the season has a
-                        # row of its own: this season's squad then vouches for last season
-                        if year == current and year - 1 not in years_seen[pid] and (cid == nation or pid not in dated):
-                            at[pid].add((cid, year - 1))
-            moves = defaultdict(list)
-            for m in db.query(PlayerMove).filter(PlayerMove.career_id == career.id):
-                moves[m.player_id].append(m)
-            columns = (Player.id, Player.joined_on, Player.current_club_id, Player.previous_club_id, Player.loan_from_id)
-            for p in db.query(*columns).filter(Player.career_id == career.id):
-                for club, start, end in club_spells(p, moves.get(p.id, [])):
-                    if club not in winners:
+        spells = defaultdict(list)  # player id -> [(club id, from, until)], where the save has dates
+        moves = defaultdict(list)
+        for m in db.query(PlayerMove).filter(PlayerMove.career_id == career.id):
+            moves[m.player_id].append(m)
+        columns = (Player.id, Player.joined_on, Player.current_club_id, Player.previous_club_id, Player.loan_from_id)
+        loans, left = {}, {}
+        for p in db.query(*columns).filter(Player.career_id == career.id):
+            spells[p.id] = club_spells(p, moves.get(p.id, []))
+            if p.loan_from_id:
+                loans[p.id] = (p.loan_from_id, p.current_club_id)
+            if p.joined_on and p.previous_club_id:
+                left[p.id] = (p.previous_club_id, p.joined_on)
+
+        # Squads seen season by season speak for national teams, and for clubs without dates
+        rows = db.query(PlayerSeasonStats.player_id, PlayerSeasonStats.season_id, PlayerSeasonStats.club_id,
+                        PlayerSeasonStats.national_team_id).filter(PlayerSeasonStats.season_id.in_(seasons))
+        rows = [(pid, seasons[sid].year, club, nation) for pid, sid, club, nation in rows]
+        squad = {(pid, year): club for pid, year, club, _ in rows}
+        credit = {(pid, club, title) for pid, known in spells.items() for club, start, end in known
+                  for title in won.get(club, ()) if start <= title[1] <= end
+                  and loans.get(pid) != (club, squad.get((pid, title[0])))}  # out on loan that season
+        for pid, year, club, nation in rows:
+            known = spells.get(pid, ())
+            for cid in (club, nation):
+                if cid not in won:
+                    continue
+                until = 99999999
+                if cid == club and any(s[0] == cid for s in known):  # the dates decide
+                    if left.get(pid, (None,))[0] != cid or any(m.to_club_id == cid for m in moves.get(pid, ())):
                         continue
-                    for year in range(self.base_year, current):
-                        if start <= (year + 1) * 10000 + SEASON_OVER <= end:
-                            at[p.id].add((club, year))
-        for pid, spells in at.items():
-            for club, year in spells:
-                for title, kind, comp_id in won.get((club, year), ()):
-                    self.players[pid].append(Honour(title, f"{year}/{(year + 1) % 100:02d}", year + 0.5, None, club,
-                                                    kind, False, comp_id))
+                    until = left[pid][1]  # when they joined isn't known, but when they left is
+                # Titles are often first seen in the next pre-season, before the season has a row of
+                # its own: this season's squad then vouches for last season
+                last_too = year == current and (pid, year - 1) not in squad and (cid == nation or not known)
+                credit |= {(pid, cid, title) for title in won[cid]
+                           if title[1] < until and (title[0] == year or (last_too and title[0] == year - 1))}
+        for pid, club, (year, _, title, kind, comp_id) in sorted(credit):
+            self.players[pid].append(Honour(title, f"{year}/{(year + 1) % 100:02d}", year + 0.5, None, club, kind, False,
+                                            comp_id))
 
     def add_awards(self, seasons: list[dict]) -> None:
         for season in seasons:

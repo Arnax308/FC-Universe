@@ -210,13 +210,14 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
         .all()
     )
     comp_lines = defaultdict(list)
-    for r, c_year in (
-        db.query(PlayerCompetitionStats, Season.year)
+    for r, c_year, c_club in (
+        db.query(PlayerCompetitionStats, Season.year, Club)
         .join(Season, Season.id == PlayerCompetitionStats.season_id)
+        .outerjoin(Club, Club.id == PlayerCompetitionStats.club_id)
         .filter(PlayerCompetitionStats.player_id == player_id)
     ):
         comp_lines[c_year].append({
-            "name": r.competition_name, "type": r.competition_type,
+            "name": r.competition_name, "type": r.competition_type, "club": club_brief(c_club),
             **{k: getattr(r, k) for k in ("appearances", "goals", "assists", "clean_sheets",
                                           "yellow_cards", "red_cards", "avg_rating")},
         })
@@ -226,6 +227,7 @@ def get_player_profile(career_id: int, player_id: int, db: Session = Depends(get
     stats = [
         {
             "season_year": s_year,
+            "so_far": s_year == year,
             "club_name": s_club.name if s_club else "Unknown Club",
             "club": club_brief(s_club),
             "national_team": club_brief(nations.get(row.national_team_id)),
