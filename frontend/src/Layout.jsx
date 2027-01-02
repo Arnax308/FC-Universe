@@ -13,6 +13,7 @@ const NAV = [
   { to: '/', label: 'Universes', icon: 'public' },
   { to: '/career', label: 'Career', icon: 'sports' },
   { to: '/legacy', label: 'Legacy', icon: 'military_tech' },
+  { to: '/hall-of-fame', label: 'Hall of fame', icon: 'stars' },
   { to: '/stats', label: 'Stats', icon: 'leaderboard' },
   { to: '/competitions', label: 'Fixtures', icon: 'event' },
   { to: '/scouting', label: 'Scouting', icon: 'person_search' },
@@ -274,7 +275,7 @@ export default function Layout() {
       {/* Phones: the same menu as a bar floating over the page */}
       <div className="fixed inset-x-3 bottom-3 z-30 lg:hidden">
         <LiquidGlass radius={28} blur={6} />
-        <Menu className="gap-0.5 overflow-x-auto p-1.5 scrollbar-none" linkClass="flex min-w-[4.1rem] flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs font-bold">
+        <Menu className="gap-0.5 overflow-x-auto p-1.5 scrollbar-none" linkClass="flex min-w-[4.1rem] flex-1 flex-col items-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-xs font-bold">
           {(n) => <><Icon name={n.icon} className="text-2xl" />{n.label}</>}
         </Menu>
       </div>

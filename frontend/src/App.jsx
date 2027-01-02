@@ -12,6 +12,7 @@ import Transfers from './Transfers'
 import Timeline from './Timeline'
 import Career from './Career'
 import CareerProfile from './CareerProfile'
+import HallOfFame from './HallOfFame'
 import { EmptyState } from './components/ui'
 
 function NotFound() {
@@ -41,6 +42,7 @@ function App() {
           <Route path="timeline" element={<Timeline />} />
           <Route path="career" element={<Career />} />
           <Route path="legacy" element={<CareerProfile />} />
+          <Route path="hall-of-fame" element={<HallOfFame />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

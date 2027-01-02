@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useApi } from './lib/api'
 import { finish } from './lib/seasonCard'
 import { ThemeScope } from './components/broadcast'
@@ -253,7 +253,8 @@ function Chapter({ career, chapter }) {
 
 export default function Career() {
   const { career } = useOutletContext()
-  const [picked, setPicked] = useState(null)
+  const [params] = useSearchParams()
+  const [picked, setPicked] = useState(params.get('season')) // links from the hall of fame name one
   const state = useApi(career ? `/careers/${career.id}/chapters` : null)
   if (!career) return <EmptyState icon="public" title="No universe selected" />
   return (
