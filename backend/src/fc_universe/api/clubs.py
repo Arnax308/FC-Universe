@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from fc_universe.api.common import (
-    club_brief, current_season_year, season_label, trophy_dict, trophy_picture, trophy_rows,
+    club_brief, current_season_year, resolve_trophy_icon, season_label, trophy_dict, trophy_picture, trophy_rows,
 )
 from fc_universe.api.fixtures import fixture_dict
 from fc_universe.api.stats import player_brief
@@ -122,6 +122,13 @@ def list_clubs(
     if league:
         query = query.filter(Club.league == league)
     return query.order_by(Club.name.asc()).offset(skip).limit(limit).all()
+
+
+@router.get("/careers/{career_id}/leagues")
+def list_leagues(career_id: int, db: Session = Depends(get_db)):
+    """The leagues this career's clubs play in, each with its trophy."""
+    names = db.query(Club.league).filter(Club.career_id == career_id, Club.league.isnot(None)).distinct()
+    return [{"name": name, "icon": resolve_trophy_icon(name)} for (name,) in names]
 
 
 @router.get("/careers/{career_id}/clubs/{club_id}", response_model=ClubOut)

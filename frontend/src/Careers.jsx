@@ -4,6 +4,7 @@ import { apiDelete, apiPost, qs, unwrap, useApi } from './lib/api'
 import { ThemeScope } from './components/broadcast'
 import { ClubCrest } from './components/media'
 import { Async, EmptyState, Icon, PageHeader, SectionBanner, StatTile } from './components/ui'
+import Backup from './components/Backup'
 import GameBanner from './components/GameBanner'
 import Modal from './components/Modal'
 import { gamePath } from './lib/format'
@@ -331,6 +332,8 @@ export default function Careers() {
           <EmptyState icon="stadium" title="The stadium is empty">Import a Career Mode save to kick things off.</EmptyState>
         </div>
       )}
+
+      {!game && games.data && <Backup careers={careers} career={career} refreshCareers={refreshCareers} />}
 
       <Modal
         open={modalOpen}

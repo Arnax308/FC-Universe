@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from fc_universe.config import settings
 from fc_universe.database import create_tables
-from fc_universe.api import health, careers, players, clubs, images, timeline, career_profile, stats, fixtures, scouting, story, hall
+from fc_universe.api import health, careers, players, clubs, images, timeline, career_profile, stats, fixtures, scouting, story, hall, backup
 
 
 # Show the app's own INFO logs (e.g. save syncing) next to uvicorn's
@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(scouting.router, prefix=settings.api_prefix)
     app.include_router(story.router, prefix=settings.api_prefix)
     app.include_router(hall.router, prefix=settings.api_prefix)
+    app.include_router(backup.router, prefix=settings.api_prefix)
 
     # Serve React SPA static files if the frontend build exists
     import os

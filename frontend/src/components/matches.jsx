@@ -118,6 +118,7 @@ export function LeagueTable({ rows, clubId, european, fixtures = [] }) {
   const zone = (p) => (!through ? 'bg-night-600 text-chalk' : p <= through ? 'bg-pitch text-night' : p <= playoffs ? 'bg-flood text-night' : 'bg-derby text-chalk')
   const form = formOf(fixtures)
   const started = rows.some((r) => r.played)
+  const showForm = started && fixtures.length > 0
   return (
     <div className="overflow-hidden rounded-2xl bg-night-800">
       <div className="overflow-x-auto">
@@ -127,7 +128,7 @@ export function LeagueTable({ rows, clubId, european, fixtures = [] }) {
               <th scope="col" className="w-12 py-2 pl-3"><span className="sr-only">Position</span></th>
               <th scope="col" className="px-2 py-2">Club</th>
               {[['P', 'Played'], ['W', 'Won', 1], ['D', 'Drawn', 1], ['L', 'Lost', 1], ['GD', 'Goal difference']].map(([h, title, wide]) => <th key={h} scope="col" title={title} className={`px-1.5 py-2 text-right ${wide ? 'hidden sm:table-cell' : ''}`}>{h}</th>)}
-              {started && <th scope="col" className="hidden px-3 py-2 md:table-cell">Form</th>}
+              {showForm && <th scope="col" className="hidden px-3 py-2 md:table-cell">Form</th>}
               <th scope="col" className="py-2 pl-1.5 pr-4 text-right">Pts</th>
             </tr>
           </thead>
@@ -147,7 +148,7 @@ export function LeagueTable({ rows, clubId, european, fixtures = [] }) {
                   {[[r.played], [r.wins, 1], [r.draws, 1], [r.losses, 1], [gd > 0 ? `+${gd}` : gd]].map(([v, wide], i) => (
                     <td key={i} className={`num px-1.5 py-1 text-right text-lg ${mine ? '' : 'text-chalk-dim'} ${wide ? 'hidden sm:table-cell' : ''}`}>{started ? v : '–'}</td>
                   ))}
-                  {started && (
+                  {showForm && (
                     <td className="hidden px-3 py-1 md:table-cell">
                       <span className="flex gap-1">{(form[r.club?.id] || []).map((x, i) => <span key={i} className={`flex h-5 w-5 items-center justify-center rounded-sm font-head text-sm font-extrabold ${RESULT[x]}`}>{x}</span>)}</span>
                     </td>

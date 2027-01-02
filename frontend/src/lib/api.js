@@ -23,6 +23,10 @@ async function request(path, options = {}) {
 
 export const apiGet = (path, { signal } = {}) => request(path, { signal })
 export const apiPost = (path) => request(path, { method: 'POST' })
+/** Send `body`: a file as it is, anything else as JSON. */
+export const apiSend = (path, body) => request(path, body instanceof Blob
+  ? { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } }
+  : { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
 export const apiDelete = (path) => request(path, { method: 'DELETE' })
 
 /** Build a query string, dropping null/undefined/'' values; arrays repeat the key. */

@@ -76,6 +76,18 @@ export function PillGroup({ label, options, value, onChange }) {
   )
 }
 
+/** A labelled drop-down: options are [value, text]. */
+export function Pick({ label, value, onChange, options }) {
+  return (
+    <label className="flex items-center gap-2">
+      <span className="font-head text-base font-bold uppercase text-chalk-dim">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="min-h-11 rounded-lg bg-night-700 px-3 font-head text-lg font-bold uppercase">
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+    </label>
+  )
+}
+
 export function Tabs({ tabs, value, onChange, label }) {
   return (
     <div role="tablist" aria-label={label} className="scrollbar-none -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">

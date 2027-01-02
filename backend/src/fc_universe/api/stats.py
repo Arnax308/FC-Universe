@@ -5,7 +5,7 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from fc_universe.api.common import club_brief, resolve_trophy_icon, season_label, trophy_dict, trophy_rows
+from fc_universe.api.common import club_brief, current_season_year, resolve_trophy_icon, season_label, trophy_dict, trophy_rows
 from fc_universe.database import get_db
 from fc_universe.models import (
     Career, Club, ClubSeasonStats, Competition, Player, PlayerCompetitionStats, PlayerSeasonStats, Season,
@@ -242,7 +242,7 @@ def league_tables(career_id: int, season: int | None = None, competition_id: int
     comps = {c.id: c for c in db.query(Competition).filter(Competition.id.in_(have[season]))
              if not any(k in (c.name or "").lower() for k in ("rest of world", "free agents"))}
     competitions = sorted(
-        ({"id": c.id, "name": c.name, "game_id": c.game_id} for c in comps.values()),
+        ({"id": c.id, "name": c.name, "game_id": c.game_id, "icon": resolve_trophy_icon(c.name)} for c in comps.values()),
         key=lambda c: (c["game_id"] not in {13, 53, 19, 31, 16}, c["name"]),
     )
     if competition_id not in comps:
@@ -260,10 +260,13 @@ def league_tables(career_id: int, season: int | None = None, competition_id: int
         .order_by(ClubSeasonStats.position.asc())
         .all()
     )
+    points = [s.points or 0 for s, _ in rows]
     return {
         "seasons": years,
         "season": season,
         "season_label": season_label(season),
+        # A finished season keeps its final order, but the games and points of its last sync
+        "points_before_end": season < current_season_year(db, career_id) and points != sorted(points, reverse=True),
         "competitions": competitions,
         "competition_id": competition_id,
         "final_positions_only": not any((s.matches_played or 0) for s, _ in rows),

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { useApi } from './lib/api'
+import { GK_GROUP, GROUPS, avg } from './lib/attributes'
 import { formatFee, playerName, seasonLabel, statColor } from './lib/format'
 import { FutCard, LowerThird, PitchLines, ThemeScope } from './components/broadcast'
 import { GrowthChart } from './components/growth'
@@ -8,21 +9,6 @@ import { ClubCrest, TrophyImage } from './components/media'
 import { HonourChip, RoleChip, StarButton } from './components/players'
 import RenameTrophy from './components/RenameTrophy'
 import { Async, EmptyState, Flag, Icon, PositionChip, SectionBanner, StatBar } from './components/ui'
-
-const GROUPS = [
-  { title: 'Pace', color: 'cyan', keys: [['acceleration', 'Acceleration'], ['sprint_speed', 'Sprint speed']] },
-  { title: 'Shooting', color: 'derby', keys: [['positioning', 'Positioning'], ['finishing', 'Finishing'], ['shot_power', 'Shot power'], ['long_shots', 'Long shots'], ['volleys', 'Volleys'], ['penalties', 'Penalties']] },
-  { title: 'Passing', color: 'pitch', keys: [['vision', 'Vision'], ['crossing', 'Crossing'], ['free_kick_accuracy', 'FK accuracy'], ['short_passing', 'Short passing'], ['long_passing', 'Long passing'], ['curve', 'Curve']] },
-  { title: 'Dribbling', color: 'flood', keys: [['agility', 'Agility'], ['balance', 'Balance'], ['reactions', 'Reactions'], ['ball_control', 'Ball control'], ['dribbling', 'Dribbling'], ['composure', 'Composure']] },
-  { title: 'Defending', color: 'violet', keys: [['interceptions', 'Interceptions'], ['heading_accuracy', 'Heading'], ['defensive_awareness', 'Def. awareness'], ['standing_tackle', 'Stand tackle'], ['sliding_tackle', 'Slide tackle']] },
-  { title: 'Physical', color: 'tangerine', keys: [['jumping', 'Jumping'], ['stamina', 'Stamina'], ['strength', 'Strength'], ['aggression', 'Aggression']] },
-]
-const GK_GROUP = { title: 'Goalkeeping', color: 'flood', keys: [['gk_diving', 'Diving'], ['gk_handling', 'Handling'], ['gk_kicking', 'Kicking'], ['gk_positioning', 'Positioning'], ['gk_reflexes', 'Reflexes']] }
-
-const avg = (p, keys) => {
-  const vals = keys.map(([k]) => p[k]).filter((v) => v !== null && v !== undefined)
-  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0
-}
 
 function Radar({ player }) {
   const axes = GROUPS.map((g) => ({ label: g.title.slice(0, 3).toUpperCase(), value: avg(player, g.keys) }))
@@ -278,6 +264,7 @@ function Profile({ data, careerId, onChanged }) {
             </dl>
             <div className="mt-4 flex flex-wrap gap-2">
             <StarButton key={player.id} careerId={careerId} player={player} starred={data.shortlisted} withLabel className="bg-black/50 px-3" />
+            <Link to={`/compare?a=${player.id}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-black/50 px-3 font-head font-bold uppercase hover:bg-black/70"><Icon name="compare_arrows" className="text-2xl text-flood" /> Compare</Link>
             {player.club && (
               <Link to={`/clubs/${player.club.id}`} className="inline-flex items-center gap-2 rounded-lg bg-black/50 px-3 py-2 hover:bg-black/70">
                 <ClubCrest club={player.club} className="h-7 w-7" />

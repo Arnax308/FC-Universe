@@ -169,9 +169,9 @@ def scout(
 
 
 @router.get("/careers/{career_id}/suggest")
-def suggest(career_id: int, q: str = "", db: Session = Depends(get_db)):
+def suggest(career_id: int, q: str = "", only: str | None = None, db: Session = Depends(get_db)):
     """What the typed text could mean: players, clubs, leagues, nationalities, roles, positions and
-    trophies, the likeliest first."""
+    trophies, the likeliest first. ``only`` keeps one kind, such as ``player``."""
     career = _career(db, career_id)
     if not q.strip():
         return {"suggestions": []}
@@ -218,18 +218,19 @@ def suggest(career_id: int, q: str = "", db: Session = Depends(get_db)):
             icon=resolve_trophy_icon(title), sub=f"{count:,} winner{'s' if count != 1 else ''}")
 
     names = player_names(db, career)
-    text, ids = q, names.find(q)[:6]
-    if not ids and not out and len(q.strip()) >= 4:
+    most = 12 if only else 6
+    text, ids = q, names.find(q)[:most]
+    if not ids and (only or not out) and len(q.strip()) >= 4:
         text = names.correct(q) or q
-        ids = names.find(text)[:6]
+        ids = names.find(text)[:most]
     people = {p.id: p for p in db.query(Player).filter(Player.id.in_(ids))}
     club_by_id = {c.id: c for c in clubs}
-    for score, pid in best(text, ids, lambda i: people[i].known_name or "", 6):
+    for score, pid in best(text, ids, lambda i: people[i].known_name or "", most):
         p = people[pid]
         club = club_by_id.get(p.current_club_id)
         add(score, p.overall or 0, type="player", id=p.id, label=p.known_name, game_id=p.game_id,
             overall=p.overall, position=p.position, nation_code=p.nation_code, sub=club.name if club else "Free agent")
-    out.sort(key=lambda s: s[0])
+    out = sorted((s for s in out if only in (None, s[1]["type"])), key=lambda s: s[0])
     return {"suggestions": [item for _, item in out[:12]], "corrected": text if text != q else None}
 
 

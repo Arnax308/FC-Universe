@@ -7,6 +7,7 @@ import Emblem from './components/Emblem'
 import KitShirt from './components/KitShirt'
 import { MatchRow } from './components/matches'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
+import { RecordRow } from './components/records'
 import { Async, EmptyState, Flag, Icon, PositionChip, SectionBanner } from './components/ui'
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -158,26 +159,6 @@ function ShirtWall({ legends, people }) {
 const TOTALS = { goals: 'Most goals', assists: 'Most assists', appearances: 'Most games', clean_sheets: 'Most clean sheets', trophies: 'Most trophies', awards: 'Most awards' }
 const SINGLES = { goals: 'Goals', assists: 'Assists', clean_sheets: 'Clean sheets', avg_rating: 'Average rating', overall: 'Highest overall', growth: 'Most improved' }
 const order = (names, rows) => Object.keys(names).map((k) => rows.find((r) => r.key === k)).filter(Boolean)
-
-function RecordRow({ player, club, label, note, value, name }) {
-  const row = (
-    <>
-      <span className="stripes-small flex h-14 w-14 shrink-0 items-end justify-center overflow-hidden rounded-full ring-2 ring-club-1"><PlayerFace gameId={player?.game_id} name="" className="h-14 w-14" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-chalk-dim">{label}</span>
-        <span className="block truncate font-head text-xl font-extrabold uppercase italic leading-tight group-hover:underline">{player?.name || name}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm"><ClubCrest club={club} name="" className="h-4 w-4 shrink-0" /><span className="truncate">{note}</span></span>
-      </span>
-      <span className="num shrink-0 text-3xl text-flood sm:text-4xl">{value}</span>
-    </>
-  )
-  const style = 'group flex items-center gap-3 px-4 py-2.5'
-  return (
-    <li className="border-t border-white/5 first:border-t-0">
-      <ThemeScope club={club}>{player ? <Link to={`/players/${player.id}`} className={`${style} transition hover:bg-club-1/20`}>{row}</Link> : <div className={style}>{row}</div>}</ThemeScope>
-    </li>
-  )
-}
 
 function Records({ hall }) {
   const { people, signing, sale } = hall

@@ -31,8 +31,10 @@ export function ClubCrest({ club, gameId, name, className = 'h-10 w-10' }) {
 export function PlayerFace({ gameId, name, className = 'h-12 w-12' }) {
   const [failed, setFailed] = useState(false)
   if (failed || !gameId) {
+    // A cutout stands right on the shirt behind it, so its stand-in has no backdrop either
+    const backdrop = className.includes('!rounded-none') ? '' : 'bg-gradient-to-b from-club-1/60 to-night-600'
     return (
-      <div role="img" aria-label={name} className={`flex items-end justify-center overflow-hidden rounded-full bg-gradient-to-b from-club-1/60 to-night-600 ${className}`}>
+      <div role="img" aria-label={name} className={`flex items-end justify-center overflow-hidden rounded-full ${backdrop} ${className}`}>
         <Icon name="person" fill className="translate-y-[12%] text-[3em] text-chalk/70" />
       </div>
     )

@@ -2,100 +2,96 @@ import { useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useApi } from './lib/api'
 import { ThemeScope } from './components/broadcast'
-import { ClubCrest } from './components/media'
-import { Async, EmptyState, Icon, PageHeader, PillGroup, RatingBadge } from './components/ui'
+import Emblem from './components/Emblem'
+import { ClubCrest, TrophyImage } from './components/media'
+import Shelf from './components/Shelf'
+import { Async, EmptyState, Icon, Tabs } from './components/ui'
 
-const BANNER_COLORS = ['bg-flood text-night', 'bg-derby', 'bg-cyan text-night', 'bg-violet', 'bg-pitch text-night', 'bg-tangerine text-night', 'bg-pink text-night']
 const TOP_LEAGUES = ['England Premier League', 'Spain Primera División', 'Italy Serie A', 'Germany 1. Bundesliga', 'France Ligue 1']
+// Where the game parks players without a club, and its made-up teams
+const NOT_A_LEAGUE = /generics|free agents|youth squad/i
+const isWomens = (c) => c.name.endsWith('(W)') || /women|frauen|femenina|wsl|nwsl/i.test(c.league)
 
-function ClubTile({ club }) {
+/** A club as a strap of its own shirt. */
+function ClubStrap({ club, mine, showLeague }) {
   return (
     <ThemeScope club={club}>
-      <Link
-        to={`/clubs/${club.id}`}
-        className="group relative flex h-full flex-col items-center overflow-hidden rounded-xl border-2 border-club-1/50 bg-night-800 p-3 text-center transition hover:-translate-y-1 hover:border-club-1"
-      >
-        <div className="stripes absolute inset-x-0 top-0 h-10 opacity-80 transition group-hover:h-full group-hover:opacity-20" aria-hidden="true" />
-        <ClubCrest club={club} className="relative mt-2 h-16 w-16 transition group-hover:scale-110" />
-        <span className="relative mt-2 line-clamp-2 font-head text-base font-extrabold uppercase italic leading-tight">{club.name}</span>
-        <span className="relative mt-auto flex items-center gap-1 pt-2">
-          <RatingBadge value={club.overall_rating} size="sm" label="Team overall" />
-          <span className="text-xs text-chalk-dim">
-            <span className="text-derby">A{club.attack_rating ?? '–'}</span> · <span className="text-pitch">M{club.midfield_rating ?? '–'}</span> · <span className="text-cyan">D{club.defense_rating ?? '–'}</span>
-          </span>
+      <Link to={`/clubs/${club.id}`} className="group relative isolate flex h-24 items-center gap-3 overflow-hidden rounded-xl pl-3 pr-4 sm:gap-4 sm:pl-4 sm:pr-5">
+        <span aria-hidden="true" className="stripes absolute inset-0 -z-20" />
+        <Emblem club={club} facing="left" className="absolute -top-1/4 right-[16%] -z-20 h-[150%] w-2/5 text-white/25" />
+        <span aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(var(--night)/.95)_25%,rgb(var(--night)/calc(var(--shade,.15)+.35))_65%,rgb(var(--night)/var(--shade,.15)))] transition-opacity duration-300 group-hover:opacity-80" />
+        <ClubCrest club={club} name="" className="h-16 w-16 shrink-0 transition duration-300 group-hover:scale-110" />
+        <span className="min-w-0 flex-1 [text-shadow:0_2px_8px_rgb(var(--night))]">
+          <span className="line-clamp-2 font-head text-2xl font-extrabold uppercase italic leading-none group-hover:underline">{club.name}</span>
+          <span className="mt-1.5 block truncate">{mine && <strong className="hidden text-flood sm:inline">Your club. </strong>}{showLeague ? club.league : [['Att', 'ack', club.attack_rating], ['Mid', 'field', club.midfield_rating], ['Def', 'ence', club.defense_rating]].map(([a, b, v]) => <span key={a} className="mr-2 text-sm sm:mr-3 sm:text-base">{a}<span className="hidden sm:inline">{b}</span> {v ?? '–'}</span>)}</span>
         </span>
+        <span className="skew-plate bg-night px-4 py-2"><span className="unskew num block text-3xl leading-none" title="Team rating"><span className="sr-only">Team rating </span>{club.overall_rating ?? '–'}</span></span>
+        {mine && <span aria-hidden="true" className="absolute inset-0 rounded-xl border-4 border-flood" />}
       </Link>
     </ThemeScope>
   )
 }
 
-export default function Clubs() {
-  const { career } = useOutletContext()
-  const state = useApi(career ? `/careers/${career.id}/clubs?limit=3000` : null)
+const Straps = ({ clubs, myId, showLeague }) => (
+  <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">{clubs.map((c) => <li key={c.id}><ClubStrap club={c} mine={c.id === myId} showLeague={showLeague} /></li>)}</ul>
+)
+
+function Leagues({ clubs, icons, career }) {
+  const mine = clubs.find((c) => c.game_id === career.team?.game_id)
+  const [women, setWomen] = useState(Boolean(mine && isWomens(mine)))
+  const [picked, setPicked] = useState(mine?.league)
   const [search, setSearch] = useState('')
-  const [gender, setGender] = useState('men')
+  const term = search.trim().toLowerCase()
 
-  const grouped = useMemo(() => {
-    const term = search.trim().toLowerCase()
-    const clubs = (state.data || []).filter((c) =>
-      c.league && (gender === 'women') === c.name.endsWith('(W)') && (!term || c.name.toLowerCase().includes(term)))
-    const byLeague = {}
-    for (const c of clubs) (byLeague[c.league] ||= []).push(c)
-    for (const list of Object.values(byLeague)) list.sort((a, b) => (b.overall_rating || 0) - (a.overall_rating || 0))
-    const rank = (l) => {
-      const i = TOP_LEAGUES.indexOf(l)
-      return i === -1 ? 99 : i
-    }
-    return Object.entries(byLeague).sort(([a, la], [b, lb]) =>
-      rank(a) - rank(b) || (lb[0]?.overall_rating || 0) - (la[0]?.overall_rating || 0))
-  }, [state.data, search, gender])
+  const leagues = useMemo(() => {
+    const by = {}
+    for (const c of clubs) if (c.league && !NOT_A_LEAGUE.test(c.league) && isWomens(c) === women) (by[c.league] ||= []).push(c)
+    const best = (l) => Math.max(...by[l].map((c) => c.overall_rating || 0))
+    const rank = (l) => (TOP_LEAGUES.includes(l) ? TOP_LEAGUES.indexOf(l) : /^(rest of world|international)/i.test(l) ? 99 : 50)
+    return Object.keys(by)
+      .sort((a, b) => rank(a) - rank(b) || best(b) - best(a))
+      .map((name) => ({ id: name, name, icon: icons[name], clubs: by[name].sort((a, b) => (b.overall_rating || 0) - (a.overall_rating || 0)) }))
+  }, [clubs, icons, women])
 
-  if (!career) return <EmptyState icon="public" title="No universe selected" />
-
+  const league = leagues.find((l) => l.id === picked) || leagues[0]
+  const found = term ? leagues.flatMap((l) => l.clubs).filter((c) => c.name.toLowerCase().includes(term)).sort((a, b) => (b.overall_rating || 0) - (a.overall_rating || 0)) : null
   return (
     <div>
-      <PageHeader kicker="Every crest in the universe" title="Clubs" accent="cyan" />
-      <div className="panel mb-6 flex flex-wrap items-center gap-3 p-3">
-        <PillGroup label="Gender" value={gender} onChange={setGender} options={[
-          { value: 'men', label: 'Men', activeClass: 'bg-flood text-night' },
-          { value: 'women', label: 'Women', activeClass: 'bg-pink text-night' },
-        ]} />
-        <label className="relative min-w-[14rem] flex-1 sm:max-w-sm">
-          <span className="sr-only">Search clubs</span>
-          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-chalk-dim" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search clubs…" className="w-full rounded-lg bg-night py-2 pl-10 pr-3 ring-1 ring-white/15 placeholder:text-chalk-dim/60" />
-        </label>
-        {grouped.length > 0 && (
-          <nav aria-label="Jump to league" className="scrollbar-none flex w-full gap-1 overflow-x-auto">
-            {grouped.slice(0, 12).map(([league], i) => (
-              <a key={league} href={`#league-${i}`} className={`shrink-0 rounded px-2 py-1 font-head text-xs font-bold uppercase ${BANNER_COLORS[i % BANNER_COLORS.length]}`}>{league.replace(/^\w+ /, '')}</a>
-            ))}
-          </nav>
-        )}
-      </div>
-
-      <Async state={state} loadingLabel="Walking out the tunnel">
-        {() => grouped.length === 0 ? (
-          <EmptyState icon="shield" title={search ? `No clubs match “${search}”` : 'No clubs'} />
-        ) : (
-          <div className="space-y-10">
-            {grouped.map(([league, clubs], i) => (
-              <section key={league} id={`league-${i}`} className="scroll-mt-32">
-                <div className="mb-3 flex items-center gap-3">
-                  <div className={`skew-plate px-4 py-1 ${BANNER_COLORS[i % BANNER_COLORS.length]}`}>
-                    <h2 className="unskew text-2xl">{league}</h2>
-                  </div>
-                  <span className="label">{clubs.length} clubs</span>
-                  <span className="h-1 flex-1 bg-gradient-to-r from-white/20 to-transparent" aria-hidden="true" />
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-7">
-                  {clubs.map((c) => <ClubTile key={c.id} club={c} />)}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-      </Async>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-giant font-normal not-italic">Clubs</h1>
+        <Tabs label="Men or women" value={women ? 'women' : 'men'} onChange={(v) => setWomen(v === 'women')} tabs={[{ id: 'men', label: 'Men' }, { id: 'women', label: 'Women' }]} />
+      </header>
+      <label className="relative mb-4 block">
+        <span className="sr-only">Search clubs</span>
+        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-2xl text-chalk-dim" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a club in any league" className="min-h-11 w-full rounded-lg bg-night py-2 pl-11 pr-3 ring-1 ring-white/15 placeholder:text-chalk-dim" />
+      </label>
+      {found ? (
+        found.length ? <Straps clubs={found.slice(0, 60)} myId={mine?.id} showLeague /> : <EmptyState icon="shield" title={`No clubs match “${search.trim()}”`} />
+      ) : league ? (
+        <>
+          <Shelf list={leagues} chosen={league.id} onPick={setPicked} />
+          <section className="mt-8">
+            <header className="mb-4 flex items-center gap-4">
+              <TrophyImage key={league.id} src={league.icon} name="" className="h-20 w-20 shrink-0" />
+              <div>
+                <h2 className="text-balance font-display text-4xl font-normal not-italic sm:text-5xl">{league.name}</h2>
+                <p className="mt-1 text-chalk-dim">{league.clubs.length} clubs, the strongest first</p>
+              </div>
+            </header>
+            <Straps clubs={league.clubs} myId={mine?.id} />
+          </section>
+        </>
+      ) : <EmptyState icon="shield" title="No clubs here">This save has none of these clubs in a league.</EmptyState>}
     </div>
   )
+}
+
+export default function Clubs() {
+  const { career } = useOutletContext()
+  const clubs = useApi(career ? `/careers/${career.id}/clubs?limit=3000` : null)
+  const leagues = useApi(career ? `/careers/${career.id}/leagues` : null)
+  const icons = useMemo(() => Object.fromEntries((leagues.data || []).map((l) => [l.name, l.icon])), [leagues.data])
+  if (!career) return <EmptyState icon="public" title="No universe selected" />
+  return <Async state={clubs} loadingLabel="Walking out the tunnel">{(list) => <Leagues key={career.id} clubs={list} icons={icons} career={career} />}</Async>
 }

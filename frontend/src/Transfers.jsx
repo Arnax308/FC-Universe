@@ -3,22 +3,11 @@ import { useOutletContext } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
 import { seasonLabel } from './lib/format'
 import { DealPoster, DealRow } from './components/deals'
-import { Async, EmptyState, Icon, PillGroup, SectionBanner, Tabs } from './components/ui'
+import { Async, EmptyState, Icon, Pick, PillGroup, SectionBanner, Tabs } from './components/ui'
 
 const PAGE = 40
 const SORTS = [['fee', 'Most expensive'], ['newest', 'Newest'], ['rating', 'Best player'], ['potential', 'Highest potential'], ['youngest', 'Youngest']]
 const TYPES = [['', 'All deals'], ['buy', 'Transfers'], ['loan', 'Loans'], ['free', 'Free agents'], ['youth', 'Academy'], ['release', 'Releases']]
-
-function Pick({ label, value, onChange, options }) {
-  return (
-    <label className="flex items-center gap-2">
-      <span className="font-head text-base font-bold uppercase text-chalk-dim">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="min-h-11 rounded-lg bg-night-700 px-3 font-head text-lg font-bold uppercase">
-        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-      </select>
-    </label>
-  )
-}
 
 export default function Transfers() {
   const { career } = useOutletContext()
