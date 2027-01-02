@@ -1,10 +1,14 @@
 """Helpers shared by the API routers."""
 
+from functools import lru_cache
+from pathlib import Path
+
 from sqlalchemy.orm import Session
 
 from fc_universe.models import Career, Club, Competition, Season, TimelineEvent
 
 BASE_SEASON_YEAR = 2025
+TROPHY_PICTURES = Path(__file__).parent.parent / "data" / "image_cache" / "trophies"
 # "honour" = a title outside the headline competitions: shown in trophy cabinets, not the timeline
 TROPHY_EVENT_TYPES = ("trophy", "honour")
 
@@ -39,6 +43,13 @@ def user_club(db: Session, career: Career | None) -> Club | None:
     return db.query(Club).filter(Club.career_id == career.id, Club.game_id == career.team_id).first()
 
 
+@lru_cache
+def trophy_picture(icon: str) -> str:
+    """Address of a trophy's picture. Browsers keep these for days, so it changes when the file does."""
+    path = TROPHY_PICTURES / f"{icon}.png"
+    return f"/api/images/trophy/{icon}" + (f"?v={int(path.stat().st_mtime)}" if path.exists() else "")
+
+
 def resolve_trophy_icon(name: str) -> str | None:
     """The trophy's PNG (served from data/image_cache/trophies), or None for the plain cup icon."""
     from fc_universe.services.trophies import GAME_LEAGUES, fold, trophy_title
@@ -49,7 +60,7 @@ def resolve_trophy_icon(name: str) -> str | None:
             "ballon", "player of the year", "best player", "player of the season", "golden boot", "golden glove",
             "golden ball", "golden boy", "playmaker", "footballer of the year", "fifa men", "fifa women's player")):
         icon = "balondor"
-    return f"/api/images/trophy/{icon}" if icon else None
+    return trophy_picture(icon) if icon else None
 
 
 TROPHY_ICONS = {  # title -> data/image_cache/trophies/<name>.png

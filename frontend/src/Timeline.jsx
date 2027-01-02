@@ -67,7 +67,7 @@ function Champions({ list }) {
             <ThemeScope club={t.club}>
               <Link to={`/clubs/${t.club.id}`} className="group flex flex-col items-center text-center">
                 <span className="relative flex h-32 w-full items-end justify-center">
-                  <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-16 -skew-x-12 overflow-hidden ${t.mine ? 'ring-2 ring-flood' : ''}`}><span className="stripes-small absolute -inset-x-6 inset-y-0 skew-x-12" /></span>
+                  <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-16 -skew-x-12 overflow-hidden ${t.mine ? 'ring-2 ring-flood' : ''}`}><span className="stripes-small absolute -inset-x-6 inset-y-0 skew-x-12" /><span className="absolute inset-0 bg-[linear-gradient(to_top,rgb(var(--night)/.85),rgb(var(--night)/calc(var(--shade,.15)+.15)))]" /></span>
                   <TrophyImage src={t.icon} name="" className="relative mb-2 h-28 w-28 transition duration-300 group-hover:-translate-y-1.5" />
                 </span>
                 <span className="mt-2 flex items-center gap-1.5 font-head text-lg font-extrabold uppercase italic leading-none group-hover:underline"><ClubCrest club={t.club} name="" className="h-6 w-6 shrink-0" />{t.club.name}</span>

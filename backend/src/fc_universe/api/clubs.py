@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from fc_universe.api.common import (
-    club_brief, current_season_year, season_label, trophy_dict, trophy_rows,
+    club_brief, current_season_year, season_label, trophy_dict, trophy_picture, trophy_rows,
 )
 from fc_universe.api.fixtures import fixture_dict
 from fc_universe.api.stats import player_brief
@@ -29,7 +29,7 @@ STADIUMS = {
 
 
 def _honour(name: str, icon: str, count: int, category: str) -> dict:
-    return {"name": name, "icon": f"/api/images/trophy/{icon}", "count": count, "category": category}
+    return {"name": name, "icon": trophy_picture(icon), "count": count, "category": category}
 
 
 # Real-world honours won before the career began, keyed by EA team id — exact club only,
@@ -39,13 +39,13 @@ REAL_WORLD_HONOURS = {
         _honour("UEFA Champions League", "ucl", 15, "Continental"),
         _honour("La Liga", "la_liga", 36, "Domestic League"),
         _honour("Copa del Rey", "copa_del_rey", 20, "Domestic Cup"),
-        _honour("Supercopa de España", "copa_del_rey", 13, "Domestic Supercup"),
+        _honour("Supercopa de España", "supercopa", 13, "Domestic Supercup"),
     ],
     241: [  # FC Barcelona
         _honour("UEFA Champions League", "ucl", 5, "Continental"),
         _honour("La Liga", "la_liga", 28, "Domestic League"),
         _honour("Copa del Rey", "copa_del_rey", 32, "Domestic Cup"),
-        _honour("Supercopa de España", "copa_del_rey", 15, "Domestic Supercup"),
+        _honour("Supercopa de España", "supercopa", 15, "Domestic Supercup"),
     ],
     21: [  # Bayern München
         _honour("UEFA Champions League", "ucl", 6, "Continental"),

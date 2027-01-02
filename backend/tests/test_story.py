@@ -1,5 +1,7 @@
 """The transfer center, the career's chapters and the timeline."""
 
+import os
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -132,3 +134,18 @@ def test_timeline_keeps_every_season(api):
     assert [(c["name"], c["mine"]) for c in got[1]["champions"]] == [("Coppa Italia", True)]
     assert [d["name"] for d in got[0]["your_deals"]] == ["Antonio Nusa", "Forbs", "Veteran", "Left Out", "Graduate"]
     assert api.get(f"{api.url}/story", params={"gender": 1}).json()["seasons"][1]["champions"] == []
+
+
+def test_trophy_pictures_change_address_with_the_file(tmp_path, monkeypatch):
+    from fc_universe.api import common
+
+    monkeypatch.setattr(common, "TROPHY_PICTURES", tmp_path)
+    picture = tmp_path / "ucl.png"
+    seen = set()
+    for changed in (1000, 2000):  # a browser keeps the old picture for as long as the address stays the same
+        picture.write_bytes(b"png")
+        os.utime(picture, (changed, changed))
+        common.trophy_picture.cache_clear()
+        seen.add(common.resolve_trophy_icon("UEFA Champions League"))
+    common.trophy_picture.cache_clear()
+    assert seen == {"/api/images/trophy/ucl?v=1000", "/api/images/trophy/ucl?v=2000"}

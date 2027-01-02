@@ -30,6 +30,6 @@ def test_every_trophy_photo_named_is_in_the_app():
 
     folder = Path(fc_universe.__file__).parent / "data" / "image_cache" / "trophies"
     assert [n for n in TROPHY_ICONS.values() if not (folder / f"{n}.png").exists()] == []
-    assert resolve_trophy_icon("Holland Eredivisie").endswith("/eredivisie")
-    assert resolve_trophy_icon("LALIGA HYPERMOTION").endswith("/segunda")
+    assert resolve_trophy_icon("Holland Eredivisie").split("?")[0].endswith("/eredivisie")
+    assert resolve_trophy_icon("LALIGA HYPERMOTION").split("?")[0].endswith("/segunda")
     assert resolve_trophy_icon("Competition 268") is None
