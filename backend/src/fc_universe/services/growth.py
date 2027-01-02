@@ -7,6 +7,7 @@ files reach further back: the save notes how good the user's own squad was when 
 
 import logging
 import re
+from collections import defaultdict
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -131,18 +132,43 @@ def player_growth(db: Session, career: Career, player: Player) -> list[dict]:
     return points
 
 
+def _histories(db: Session, player_ids: list[int], until: int) -> dict[int, list[PlayerRating]]:
+    out = defaultdict(list)
+    for r in _own_rows(db, player_ids):
+        if r.date <= until:
+            out[r.player_id].append(r)
+    return out
+
+
+def _season_starts(history: dict[int, list[PlayerRating]], year: int) -> dict[int, PlayerRating]:
+    """Everyone's rating when a season began, or the first one known after that."""
+    start, spring = year * 10000 + 701, year * 10000 + 501
+    # Older ratings only count if a sync shortly before the season would have updated them
+    synced_in_spring = any(spring <= r.date < start for rows in history.values() for r in rows)
+    out = {}
+    for pid, rows in history.items():
+        earlier = [r for r in rows if r.date <= start and (synced_in_spring or r.date >= spring)]
+        first = earlier[-1] if earlier else next((r for r in rows if r.date > start), None)
+        if first:
+            out[pid] = first
+    return out
+
+
+def best_riser(db: Session, career: Career, player_ids: list[int], year: int) -> tuple[int, int, int] | None:
+    """(player id, rating before, rating after) of whoever came on the most in a season, as far as
+    syncs during it can tell."""
+    history = _histories(db, player_ids, min(career.game_date or 99999999, (year + 1) * 10000 + 701))
+    climbs = [(pid, first.overall, history[pid][-1].overall) for pid, first in _season_starts(history, year).items()
+              if history[pid][-1].overall > first.overall]
+    return max(climbs, key=lambda c: (c[2] - c[1], c[2]), default=None)
+
+
 def squad_growth(db: Session, career: Career, club_id: int, season_year: int) -> list[dict]:
     """[{player, season, career}] for a club's squad. ``season`` and ``career`` say what the player's
     rating was when the season and the career began, or on the first day after that we know of."""
     squad = {p.id: p for p in db.query(Player).filter(Player.career_id == career.id, Player.current_club_id == club_id)}
-    today, start = career.game_date or 99999999, season_year * 10000 + 701
-    history = {}
-    for r in _own_rows(db, list(squad)):
-        if r.date <= today:
-            history.setdefault(r.player_id, []).append(r)
-    # Older ratings only count for the start of this season if a sync shortly before would have updated them
-    spring = season_year * 10000 + 501
-    synced_in_spring = any(spring <= r.date < start for rows in history.values() for r in rows)
+    history = _histories(db, list(squad), career.game_date or 99999999)
+    starts = _season_starts(history, season_year)
 
     def since(row, player):
         return {"date": row.date, "overall": row.overall, "gain": player.overall - row.overall}
@@ -152,7 +178,5 @@ def squad_growth(db: Session, career: Career, club_id: int, season_year: int) ->
         player = squad[pid]
         if not player.overall:
             continue
-        earlier = [r for r in rows if r.date <= start and (synced_in_spring or r.date >= spring)]
-        now = earlier[-1] if earlier else next((r for r in rows if r.date > start), None)
-        out.append({"player": player, "season": since(now, player) if now else None, "career": since(rows[0], player)})
+        out.append({"player": player, "season": since(starts[pid], player) if pid in starts else None, "career": since(rows[0], player)})
     return out

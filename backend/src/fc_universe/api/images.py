@@ -1,3 +1,4 @@
+import hashlib
 import re
 import time
 from pathlib import Path
@@ -28,9 +29,19 @@ MISS_TTL_SECONDS = 24 * 3600
 _misses: dict[Path, float] = {}
 
 
+SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
+# The grey head the picture sites send for players they have no photo of
+NO_PHOTO = {"4684cd677509cc672cfe355a66aa9496", "00153464a7b93b4ea7b6b94b8cf01538", "393ffa3b31e3dee7d232591841b2fb74"}
+
+
+def is_picture(content: bytes) -> bool:
+    """False for error pages sent as an image and for the "no photo" pictures."""
+    return content.startswith(SIGNATURES) and hashlib.md5(content).hexdigest() not in NO_PHOTO
+
+
 async def _fetch_and_cache(cache_path: Path, urls: list[str]) -> Response:
     """Serve from disk cache, else try each CDN URL in order and cache the first image."""
-    if cache_path.exists():
+    if cache_path.exists() and is_picture(cache_path.read_bytes()):
         return FileResponse(path=str(cache_path), media_type="image/png", headers=CACHE_HEADERS)
 
     missed_at = _misses.get(cache_path)
@@ -42,7 +53,7 @@ async def _fetch_and_cache(cache_path: Path, urls: list[str]) -> Response:
             response = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
         except Exception:
             continue
-        if response.status_code == 200 and response.headers.get("content-type", "").startswith("image/"):
+        if response.status_code == 200 and is_picture(response.content):
             cache_path.write_bytes(response.content)
             return Response(content=response.content, media_type="image/png", headers=CACHE_HEADERS)
 

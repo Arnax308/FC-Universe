@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { facePicture } from '../lib/format'
 import { Icon } from './ui'
 
 /** Club crest from the image proxy, falling back to a kit-coloured shield with initials. */
@@ -38,7 +39,7 @@ export function PlayerFace({ gameId, name, className = 'h-12 w-12' }) {
   }
   return (
     <img
-      src={`/api/images/player/${gameId}`}
+      src={facePicture(gameId)}
       alt={name}
       loading="lazy"
       className={`object-contain ${className}`}

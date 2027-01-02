@@ -1,24 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useApi } from './lib/api'
-import { ordinal } from './lib/format'
+import { finish } from './lib/seasonCard'
 import { ThemeScope } from './components/broadcast'
 import { AwardCard } from './components/awards'
 import CareerCard from './components/CareerCard'
 import { DealRow } from './components/deals'
 import Emblem from './components/Emblem'
+import SeasonCard from './components/SeasonCard'
 import { MostImproved } from './components/growth'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { LeagueTable } from './components/matches'
 import { Async, EmptyState, Icon, PositionChip, SectionBanner } from './components/ui'
 
 const VERDICT = { won: 'bg-flood text-night', in: 'bg-pitch text-night', out: 'bg-night-600 text-chalk' }
-
-/** "Finished 7th in the England Premier League", or how it stands now. */
-function finish(c) {
-  if (!c.position) return c.league
-  return c.is_current ? `${ordinal(c.position)} in ${c.league} so far` : c.left_midseason ? `${ordinal(c.position)} in ${c.league} when you left` : `Finished ${ordinal(c.position)} in ${c.league}`
-}
 
 /** The whole career from left to right, a shirt for every season at every club. */
 function Seasons({ chapters, chosen, onPick }) {
@@ -54,7 +49,7 @@ function Seasons({ chapters, chosen, onPick }) {
   )
 }
 
-function Hero({ c }) {
+function Hero({ c, action }) {
   const numbers = [['Played', c.matches], ['Won', c.wins], ['Drawn', c.draws], ['Lost', c.losses], ['Scored', c.goals_for], ['Conceded', c.goals_against]]
   return (
     <section className="relative overflow-hidden rounded-2xl bg-night-800">
@@ -68,6 +63,7 @@ function Hero({ c }) {
             <Link to={`/clubs/${c.club.id}`} className="hover:underline">{c.club.name}</Link> <span className="text-flood">{c.season_label}</span>
           </h2>
           <p className="mt-2 text-lg">{finish(c)}{c.joined_midseason && '. You took over mid-season'}</p>
+          <div className="mt-5 min-h-12">{action}</div>
         </div>
         {c.trophies.length > 0 && (
           <ul className="flex flex-wrap gap-5">
@@ -186,11 +182,12 @@ function Deals({ title, deals, careerId, color }) {
   )
 }
 
-function Chapter({ careerId, chapter }) {
+function Chapter({ career, chapter }) {
+  const careerId = career.id
   const state = useApi(`/careers/${careerId}/chapters/${chapter.year}/${chapter.club.id}`)
   return (
     <ThemeScope club={chapter.club} className="space-y-10">
-      <Hero c={chapter} />
+      <Hero c={chapter} action={state.data && chapter.matches > 0 && <SeasonCard career={career} chapter={state.data} />} />
       <Async state={state} loadingLabel="Opening the archive">
         {(c) => (
           <>
@@ -275,7 +272,7 @@ export default function Career() {
               <CareerCard career={career} />
             </header>
             <Seasons chapters={chapters} chosen={chapter.id} onPick={setPicked} />
-            <Chapter key={chapter.id} careerId={career.id} chapter={chapter} />
+            <Chapter key={chapter.id} career={career} chapter={chapter} />
           </div>
         )
       }}

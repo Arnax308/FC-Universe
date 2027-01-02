@@ -65,3 +65,6 @@ export const gamePath = (label) => `/fc/${label.replace(/\D/g, '')}`
 /** 20290901 -> "1 Sep 2029" */
 export const formatGameDate = (n) => new Date(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, n % 100)
   .toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** A player's photo. The number goes up when saved ones must be fetched again: browsers keep them a week. */
+export const facePicture = (gameId) => `/api/images/player/${gameId}?v=2`

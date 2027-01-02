@@ -122,6 +122,17 @@ def test_squad_growth_this_season_and_since_the_start(db, career):
     assert gains()[1] == (5, 20270601, 10)
 
 
+def test_the_best_riser_of_a_season(db, career):
+    star, kid = (p.id for p in db.query(Player).order_by(Player.game_id))
+    career.game_date = 20290301
+    for pid, ratings in ((star, ((20270701, 80), (20280201, 83), (20290101, 90))), (kid, ((20270915, 60), (20280701, 65)))):
+        db.add_all([PlayerRating(player_id=pid, date=d, overall=o) for d, o in ratings])
+    db.commit()
+    assert growth.best_riser(db, career, [star, kid], 2027) == (kid, 60, 65)  # what came after it doesn't count
+    assert growth.best_riser(db, career, [star], 2027) == (star, 80, 83)
+    assert growth.best_riser(db, career, [star, kid], 2026) is None
+
+
 def test_deleting_a_career_takes_its_ratings_along(db, career):
     sync(db, career, 20271201, {1: 82})
     delete_career(db, career)

@@ -17,6 +17,7 @@ from fc_universe.models import (
 )
 from fc_universe.services.deals import SORTS, Deal, career_deals, managed_clubs
 from fc_universe.services.fixtures import campaign_verdict, club_campaigns
+from fc_universe.services.growth import best_riser
 from fc_universe.services.honours import club_spells
 from fc_universe.services.trophies import fold
 
@@ -218,9 +219,11 @@ def chapter(career_id: int, year: int, club_id: int, db: Session = Depends(get_d
     managed, starred = {year: [club_id]}, _starred(db, career_id)
     awards = [a for s in _cached_awards(db, career_id) if s["season_year"] == year for a in s["awards"]
               if a["club"] and a["club"]["id"] == club_id]
+    climb = best_riser(db, career, [e["player"]["id"] for e in squad if e["player"]], year)
     return {
         **summary, "squad": squad, "squad_then": [] if squad else _squad_then(db, career, club_id, year),
         "table": table, "cup_runs": runs, "awards": awards,
+        "riser": {"player": player_brief(db.get(Player, climb[0])), "from": climb[1], "to": climb[2]} if climb else None,
         "signings": _deal_rows(db, career, [d for d in deals if d.to_id == club_id], managed, starred),
         "departures": _deal_rows(db, career, [d for d in deals if d.from_id == club_id], managed, starred),
     }

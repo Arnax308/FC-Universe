@@ -121,6 +121,7 @@ def test_every_season_at_every_club_is_a_chapter(api):
     now = chapter(2027, "chelsea").json()
     assert [(e["player"]["name"], e["goals"]) for e in now["squad"]] == [("Antonio Nusa", 12)]
     assert {d["name"] for d in now["signings"]} == {"Antonio Nusa", "Graduate"}
+    assert now["riser"] is None  # no ratings on file yet
     before = chapter(2026, "milan").json()
     assert before["squad"] == [] and [p["name"] for p in before["squad_then"]] == ["Veteran"]
     assert [d["name"] for d in before["departures"]] == ["Antonio Nusa"]
