@@ -1,4 +1,5 @@
 import { POSITION_GROUP, ratingTier, statColor } from '../lib/format'
+import { Loader } from './Loading'
 
 export function Icon({ name, className = '', fill = false }) {
   return (
@@ -172,20 +173,6 @@ export function Flag({ code, title, className = 'h-4 w-6' }) {
       className={`inline-block rounded-sm object-cover ring-1 ring-black/30 ${className}`}
       onError={(e) => { e.currentTarget.style.display = 'none' }}
     />
-  )
-}
-
-export function Loader({ label = 'Loading' }) {
-  return (
-    <div role="status" className="flex flex-col items-center justify-center gap-3 py-24">
-      <div className="relative h-14 w-14">
-        <div className="absolute left-1/2 top-0 h-9 w-9 -translate-x-1/2 animate-bounceball rounded-full bg-chalk shadow-[inset_-6px_-6px_0_rgb(0_0_0/.25)]">
-          <Icon name="sports_soccer" className="text-[36px] text-night" />
-        </div>
-        <div className="absolute bottom-0 left-1/2 h-1.5 w-8 -translate-x-1/2 rounded-full bg-black/50 blur-[1px]" />
-      </div>
-      <span className="label">{label}…</span>
-    </div>
   )
 }
 

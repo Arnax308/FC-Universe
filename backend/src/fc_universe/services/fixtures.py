@@ -149,10 +149,11 @@ def campaign_verdict(matches: list, club_id: int, table: tuple[int, int] | None,
         if position <= playoffs:
             return f"{place}, into the play-offs", "in"
         return f"Out: {place}", "out"
+    stage = last.stage.lower() if last.stage.startswith("Round ") and last.stage[6:].isdigit() else f"the {last.stage.lower()}"
     won = tie_won([f for f in done if f.stage_id == last.stage_id], club_id)
     if last.stage == "Final":
         return ("Winners", "won") if won else ("Runners-up", "out")
-    return (f"Won in the {last.stage.lower()}", "in") if won else (f"Knocked out in the {last.stage.lower()}", "out")
+    return (f"Won in {stage}", "in") if won else (f"Knocked out in {stage}", "out")
 
 
 def club_campaigns(db: Session, career_id: int, club_id: int, competition_ids: set[int]) -> list[dict]:

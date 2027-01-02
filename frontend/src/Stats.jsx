@@ -3,7 +3,8 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
 import { formatGameDate, seasonLabel } from './lib/format'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
-import { Async, EmptyState, Icon, PageHeader, PillGroup, PositionChip, SectionBanner, Tabs } from './components/ui'
+import { AwardCard } from './components/awards'
+import { Async, EmptyState, Icon, PageHeader, PillGroup, Tabs } from './components/ui'
 
 const BOARDS = [
   { stat: 'goals', title: 'Goals', color: 'pitch', icon: 'sports_soccer' },
@@ -122,30 +123,25 @@ function Podium({ award }) {
   )
 }
 
-function AwardCard({ a }) {
-  const unit = a.name === 'Player of the Season' ? 'avg' : a.name === 'Golden Boot' ? 'goals' : a.name === 'Playmaker of the Season' ? 'assists' : a.name === 'Golden Glove' ? 'clean sheets' : 'pts'
+function SeasonAwards({ awards }) {
+  const club = awards.filter((a) => a.scope === 'club')
+  const leagues = {}
+  awards.filter((a) => a.scope === 'league').forEach((a) => { (leagues[a.competition] ||= []).push(a) })
   return (
-    <li className="panel flex items-center gap-3 p-3">
-      <TrophyImage src={a.icon} name={a.name} className="h-12 w-12 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <div className="label truncate">{a.name}</div>
-        <Link to={`/players/${a.player?.id}`} className="block truncate font-head text-lg font-black uppercase italic hover:underline">{a.player?.name}</Link>
-        <span className="flex items-center gap-1 truncate text-xs text-chalk-dim">
-          <ClubCrest club={a.club} className="h-4 w-4" /> {a.club?.name}
-          {a.player?.position && <PositionChip pos={a.player.position} className="ml-1 scale-90" />}
-        </span>
-      </div>
-      {unit !== 'pts' && (
-        <div className="text-right">
-          <div className="num text-2xl text-flood">{typeof a.value === 'number' && !Number.isInteger(a.value) ? a.value.toFixed(2) : a.value}</div>
-          <div className="label">{unit}</div>
-        </div>
-      )}
-    </li>
+    <div className="space-y-6">
+      {awards.filter((a) => a.scope === 'world').map((a) => <Podium key={a.key} award={a} />)}
+      {[...(club.length ? [['Your club', club]] : []), ...Object.entries(leagues)].map(([name, list]) => (
+        <section key={name}>
+          <h3 className="mb-2 text-2xl">{name}</h3>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{list.map((a) => <AwardCard key={a.key} a={a} />)}</ul>
+        </section>
+      ))}
+    </div>
   )
 }
 
 function Awards({ careerId }) {
+  const [season, setSeason] = useState(null)
   const state = useApi(`/careers/${careerId}/awards`)
   return (
     <Async state={state} loadingLabel="Polishing the trophies">
@@ -154,33 +150,9 @@ function Awards({ careerId }) {
           Awards are decided once a season finishes, from the stats tracked during it.
         </EmptyState>
       ) : (
-        <div className="space-y-12">
-          {seasons.map((s) => {
-            const world = s.awards.filter((a) => a.scope === 'world')
-            const club = s.awards.filter((a) => a.scope === 'club')
-            const leagues = {}
-            s.awards.filter((a) => a.scope === 'league').forEach((a) => { (leagues[a.competition] ||= []).push(a) })
-            return (
-              <section key={s.season_year}>
-                <SectionBanner title={s.season_label} kicker="Season awards" color="flood" />
-                <div className="space-y-6">
-                  {world.map((a) => <Podium key={a.key} award={a} />)}
-                  {club.length > 0 && (
-                    <div>
-                      <h3 className="mb-2 text-xl text-club-text">Your club</h3>
-                      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{club.map((a) => <AwardCard key={a.key} a={a} />)}</ul>
-                    </div>
-                  )}
-                  {Object.entries(leagues).map(([comp, list]) => (
-                    <div key={comp}>
-                      <h3 className="mb-2 text-xl">{comp}</h3>
-                      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{list.map((a) => <AwardCard key={a.key} a={a} />)}</ul>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )
-          })}
+        <div className="space-y-6">
+          <Tabs label="Season" value={season ?? seasons[0].season_year} onChange={setSeason} tabs={seasons.map((s) => ({ id: s.season_year, label: s.season_label }))} />
+          <SeasonAwards awards={(seasons.find((s) => s.season_year === season) || seasons[0]).awards} />
           <p className="text-sm text-chalk-dim">
             <Icon name="info" className="align-middle text-base" /> The game doesn’t save its award winners, so FC Universe decides them from each season’s numbers: Golden Boot, Playmaker and Golden Glove go to the league leaders, Player of the Season to the best league rating, and the Ballon d’Or weighs goals, assists, clean sheets, rating and the trophies a player won.
           </p>

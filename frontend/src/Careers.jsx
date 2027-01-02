@@ -254,7 +254,7 @@ export default function Careers() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   <span className="chip bg-chalk text-night">{career.manager_name}</span>
                   <span className="chip bg-black/60">{career.current_season}</span>
-                  <Link to="/career" className="chip bg-flood text-night hover:brightness-110">Legacy hub <Icon name="arrow_forward" className="text-base" /></Link>
+                  <Link to="/legacy" className="chip bg-flood text-night hover:brightness-110">Legacy hub <Icon name="arrow_forward" className="text-base" /></Link>
                 </div>
               </div>
             </div>

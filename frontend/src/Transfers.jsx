@@ -1,100 +1,94 @@
-import { useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { qs, useApi } from './lib/api'
-import { formatFee, formatMoney, seasonLabel } from './lib/format'
-import { ThemeScope } from './components/broadcast'
-import { ClubCrest, PlayerFace } from './components/media'
-import { Async, EmptyState, Icon, PageHeader, PillGroup, PositionChip, RatingBadge, StatTile } from './components/ui'
+import { seasonLabel } from './lib/format'
+import { DealPoster, DealRow } from './components/deals'
+import { Async, EmptyState, Icon, PillGroup, SectionBanner, Tabs } from './components/ui'
 
-const TYPE_STYLE = {
-  buy: { label: 'Transfer', cls: 'bg-pitch text-night' },
-  loan: { label: 'Loan', cls: 'bg-cyan text-night' },
-  free: { label: 'Free', cls: 'bg-violet text-chalk' },
-  release: { label: 'Released', cls: 'bg-derby text-chalk' },
-}
+const PAGE = 40
+const SORTS = [['fee', 'Most expensive'], ['newest', 'Newest'], ['rating', 'Best player'], ['potential', 'Highest potential'], ['youngest', 'Youngest']]
+const TYPES = [['', 'All deals'], ['buy', 'Transfers'], ['loan', 'Loans'], ['free', 'Free agents'], ['youth', 'Academy'], ['release', 'Releases']]
 
-function Deal({ t, i }) {
-  const style = TYPE_STYLE[t.type] || { label: t.type, cls: 'bg-night-600' }
+function Pick({ label, value, onChange, options }) {
   return (
-    <li className="animate-rise" style={{ animationDelay: `${Math.min(i, 20) * 30}ms` }}>
-      <ThemeScope club={t.to_club}>
-        <div className="relative overflow-hidden rounded-xl bg-night-800 ring-1 ring-white/10">
-          <div className="absolute inset-y-0 right-0 w-2 bg-club-1" aria-hidden="true" />
-          <div className="grid grid-cols-[auto_1fr] items-center gap-3 p-3 sm:grid-cols-[auto_1fr_auto_auto] sm:gap-5 sm:p-4">
-            <div className="relative">
-              <PlayerFace gameId={t.player_game_id} name={t.player_name} className="h-14 w-14 rounded-full bg-night-700" />
-              <span className="absolute -bottom-1 -right-1"><RatingBadge value={t.player_overall} size="sm" /></span>
-            </div>
-            <div className="min-w-0">
-              <Link to={`/players/${t.player_id}`} className="block truncate font-head text-xl font-black uppercase italic hover:underline">{t.player_name}</Link>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                <PositionChip pos={t.player_position} />
-                <span className={`chip ${style.cls}`}>{style.label}</span>
-                <span className="text-chalk-dim">{seasonLabel(t.season_year)}</span>
-              </div>
-            </div>
-            <div className="col-span-2 flex items-center justify-center gap-2 sm:col-span-1">
-              <Link to={t.from_club ? `/clubs/${t.from_club.id}` : '#'} className="flex items-center gap-2" title={t.from_club_name}>
-                <ClubCrest club={t.from_club} name={t.from_club_name} className="h-10 w-10" />
-              </Link>
-              <Icon name="keyboard_double_arrow_right" className="text-4xl text-flood" />
-              <Link to={t.to_club ? `/clubs/${t.to_club.id}` : '#'} className="flex items-center gap-2" title={t.to_club_name}>
-                <ClubCrest club={t.to_club} name={t.to_club_name} className="h-10 w-10" />
-              </Link>
-            </div>
-            <div className="col-span-2 text-right sm:col-span-1">
-              <div className="num text-3xl text-flood">{t.type === 'loan' ? 'LOAN' : formatFee(t.fee)}</div>
-              <div className="label truncate">to {t.to_club_name || '—'}</div>
-            </div>
-          </div>
-        </div>
-      </ThemeScope>
-    </li>
+    <label className="flex items-center gap-2">
+      <span className="font-head text-base font-bold uppercase text-chalk-dim">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="min-h-11 rounded-lg bg-night-700 px-3 font-head text-lg font-bold uppercase">
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+    </label>
   )
 }
 
 export default function Transfers() {
   const { career } = useOutletContext()
+  const [season, setSeason] = useState('')
+  const [whose, setWhose] = useState('all')
   const [type, setType] = useState('')
-  const state = useApi(career ? `/careers/${career.id}/transfers${qs({ limit: 300, type })}` : null)
+  const [sort, setSort] = useState('fee')
+  const [gender, setGender] = useState(0)
+  const [term, setTerm] = useState('')
+  const [q, setQ] = useState('')
+  const [limit, setLimit] = useState(PAGE)
+  useEffect(() => {
+    const wait = setTimeout(() => setQ(term.trim()), 250)
+    return () => clearTimeout(wait)
+  }, [term])
+  useEffect(() => setLimit(PAGE), [season, whose, type, sort, gender, q])
+  const state = useApi(career ? `/careers/${career.id}/deals${qs({ season, mine: whose === 'mine' ? true : null, type, sort, gender, q, limit })}` : null)
   if (!career) return <EmptyState icon="public" title="No universe selected" />
 
   return (
     <div>
-      <div className="hazard -mx-4 mb-6 h-3 sm:-mx-6" aria-hidden="true" />
-      <PageHeader kicker="Deadline day · live" title="Transfer centre" accent="tangerine" />
-
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="font-display text-giant font-normal not-italic">Transfer centre</h1>
+        <Tabs label="Whose deals" value={whose} onChange={setWhose} tabs={[{ id: 'all', label: 'Everyone', icon: 'public' }, { id: 'mine', label: 'Your clubs', icon: 'shield' }]} />
+      </header>
       <Async state={state} loadingLabel="Ringing agents">
-        {(list) => {
-          const fees = list.filter((t) => t.type === 'buy').map((t) => t.fee || 0)
-          const record = list.reduce((best, t) => (t.type === 'buy' && (t.fee || 0) > (best?.fee || 0) ? t : best), null)
-          return (
-            <>
-              <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile label="Deals" value={list.length} color="tangerine" icon="handshake" />
-                <StatTile label="Total fees" value={formatMoney(fees.reduce((a, b) => a + b, 0))} color="flood" icon="payments" />
-                <StatTile label="Loans" value={list.filter((t) => t.type === 'loan').length} color="cyan" icon="sync_alt" />
-                <StatTile label="Record deal" value={record ? formatFee(record.fee) : '—'} sub={record?.player_name} color="derby" icon="local_fire_department" />
+        {(data) => (
+          <div className="space-y-10">
+            {data.shortlisted > 0 && (
+              <section>
+                <SectionBanner title="Your shortlist" color="flood" />
+                {data.shortlist.length
+                  ? <ul className="grid gap-2">{data.shortlist.map((d) => <DealRow key={d.id} deal={d} careerId={career.id} />)}</ul>
+                  : <p className="text-chalk-dim">None of the players on your shortlist has moved yet. When one does, the deal shows up here first.</p>}
+              </section>
+            )}
+
+            {data.record && !q && <DealPoster deal={data.record} title={`${whose === 'mine' ? 'Your biggest deal' : 'Biggest deal on file'}${season ? ` of ${seasonLabel(Number(season))}` : ''}`} />}
+
+            <section>
+              <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <label className="relative flex min-w-64 flex-1 items-center">
+                  <span className="sr-only">Find a player or club</span>
+                  <Icon name="search" className="pointer-events-none absolute left-3 text-2xl text-chalk-dim" />
+                  <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Find a player or club" className="min-h-11 w-full rounded-lg bg-night-700 pl-11 pr-3 placeholder:text-chalk-dim" />
+                </label>
+                <Pick label="Sort" value={sort} onChange={setSort} options={SORTS} />
+                <Pick label="Season" value={season} onChange={setSeason} options={[['', 'All seasons'], ...data.seasons.map((y) => [y, seasonLabel(y)])]} />
               </div>
-              <div className="mb-6">
-                <PillGroup label="Deal type" value={type} onChange={setType} options={[
-                  { value: '', label: 'All deals' },
-                  { value: 'buy', label: 'Transfers', activeClass: 'bg-pitch text-night' },
-                  { value: 'loan', label: 'Loans', activeClass: 'bg-cyan text-night' },
-                  { value: 'free', label: 'Free agents', activeClass: 'bg-violet text-chalk' },
-                  { value: 'release', label: 'Releases', activeClass: 'bg-derby text-chalk' },
-                ]} />
+              <div className="mb-5 flex flex-wrap gap-3">
+                <PillGroup label="Kind of deal" value={type} onChange={setType} options={TYPES.map(([value, label]) => ({ value, label }))} />
+                <PillGroup label="Gender" value={gender} onChange={setGender} options={[{ value: 0, label: 'Men' }, { value: 1, label: 'Women' }]} />
               </div>
-              {list.length ? (
-                <ul className="space-y-3">{list.map((t, i) => <Deal key={t.id} t={t} i={i} />)}</ul>
-              ) : (
-                <EmptyState icon="swap_horiz" title="The window is quiet">
-                  Your club’s deals are read straight from the save; moves elsewhere are spotted between syncs — play on, save, and sync again to see who changed clubs.
-                </EmptyState>
-              )}
-            </>
-          )
-        }}
+              {data.deals.length ? (
+                <>
+                  <p className="mb-3 text-chalk-dim" aria-live="polite">
+                    {data.total.toLocaleString()} {data.total === 1 ? 'deal' : 'deals'}
+                    {sort === 'fee' && data.total > data.with_fee && `, ${data.with_fee} with a known fee. The save only keeps fees for your own clubs, so the rest follow by player rating.`}
+                  </p>
+                  <ul className={`grid gap-2 transition-opacity ${state.loading ? 'opacity-60' : ''}`}>{data.deals.map((d) => <DealRow key={d.id} deal={d} careerId={career.id} />)}</ul>
+                  {data.total > data.deals.length && limit < 1000 && (
+                    <div className="mt-6 flex justify-center">
+                      <button type="button" disabled={state.loading} onClick={() => setLimit(limit + PAGE)} className="skew-plate bg-club-1 px-8 py-3 text-club-ink transition hover:brightness-110 disabled:opacity-60"><span className="unskew block font-head text-xl font-extrabold uppercase italic">Show more</span></button>
+                    </div>
+                  )}
+                </>
+              ) : <EmptyState icon="swap_horiz" title="No deals found">{q || type || season || whose === 'mine' ? 'Try another season, kind of deal or name.' : 'Deals show up once players change clubs in your save and you sync it.'}</EmptyState>}
+            </section>
+          </div>
+        )}
       </Async>
     </div>
   )

@@ -4,13 +4,15 @@ import { apiGet, qs, unwrap, useApi } from './lib/api'
 import { ClubBackdrop, ThemeScope, Ticker } from './components/broadcast'
 import LiquidGlass from './components/LiquidGlass'
 import { ClubCrest } from './components/media'
-import { Icon, Loader } from './components/ui'
+import { BootScreen } from './components/Loading'
+import { Icon } from './components/ui'
 import ErrorBoundary from './components/ErrorBoundary'
 import { byGame, gamePath } from './lib/format'
 
 const NAV = [
   { to: '/', label: 'Universes', icon: 'public' },
-  { to: '/career', label: 'Legacy', icon: 'military_tech' },
+  { to: '/career', label: 'Career', icon: 'sports' },
+  { to: '/legacy', label: 'Legacy', icon: 'military_tech' },
   { to: '/stats', label: 'Stats', icon: 'leaderboard' },
   { to: '/competitions', label: 'Fixtures', icon: 'event' },
   { to: '/scouting', label: 'Scouting', icon: 'person_search' },
@@ -60,11 +62,21 @@ function readStoredCareerId() {
   }
 }
 
-function storeCareerId(id) {
+function storeCareer(career) {
   try {
-    localStorage.setItem('active_career_id', id)
+    localStorage.setItem('active_career_id', career.id)
+    // What the loading screen wears next time
+    localStorage.setItem('last_club', JSON.stringify(career.team ? { club: career.team, season: career.current_season } : null))
   } catch {
     // storage unavailable (private mode) — selection just won't persist
+  }
+}
+
+function readLastClub() {
+  try {
+    return JSON.parse(localStorage.getItem('last_club'))
+  } catch {
+    return null
   }
 }
 
@@ -151,13 +163,23 @@ function CareerSwitcher({ careers, career, onSelect }) {
   )
 }
 
+// The floodlights get to come on once, when the app opens, however fast it loads
+let booted = false
+
 export default function Layout() {
   const [careers, setCareers] = useState(null)
   const [career, setCareer] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [importing, setImporting] = useState(null)
   const [summaryVersion, setSummaryVersion] = useState(0)
+  const [lightsOn, setLightsOn] = useState(booted)
   const location = useLocation()
+
+  useEffect(() => {
+    booted = true
+    const wait = setTimeout(() => setLightsOn(true), 1500)
+    return () => clearTimeout(wait)
+  }, [])
 
   const refreshCareers = useCallback((selectId = null) => {
     return apiGet('/careers')
@@ -168,7 +190,7 @@ export default function Layout() {
         const tracked = list.filter((c) => c.is_tracked)
         const active = tracked.find((c) => String(c.id) === String(wanted)) || tracked[0] || null
         setCareer(active)
-        if (active) storeCareerId(active.id)
+        if (active) storeCareer(active)
         setSummaryVersion((v) => v + 1)
         setLoadError(null)
       })
@@ -179,19 +201,13 @@ export default function Layout() {
 
   const selectCareer = (c) => {
     setCareer(c)
-    storeCareerId(c.id)
+    storeCareer(c)
   }
 
   const summary = useApi(career ? `/careers/${career.id}/summary?v=${summaryVersion}` : null, { select: unwrap })
   const headlines = useApi(career ? `/careers/${career.id}/timeline${qs({ limit: 12, event_type: ['trophy', 'transfer', 'award', 'season_review', 'manager_move'] })}&v=${summaryVersion}` : null)
 
-  if (!careers && !loadError) {
-    return (
-      <div className="stripes-loud flex min-h-screen items-center justify-center">
-        <div className="panel px-10 py-6"><Loader label="Floodlights on" /></div>
-      </div>
-    )
-  }
+  if ((!careers || !lightsOn) && !loadError) return <BootScreen last={readLastClub()} />
 
   const tickerItems = (headlines.data || []).map((e) => e.description)
 

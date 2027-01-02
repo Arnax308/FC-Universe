@@ -10,6 +10,7 @@ import Clubs from './Clubs'
 import ClubProfile from './ClubProfile'
 import Transfers from './Transfers'
 import Timeline from './Timeline'
+import Career from './Career'
 import CareerProfile from './CareerProfile'
 import { EmptyState } from './components/ui'
 
@@ -38,7 +39,8 @@ function App() {
           <Route path="clubs/:id" element={<ClubProfile />} />
           <Route path="transfers" element={<Transfers />} />
           <Route path="timeline" element={<Timeline />} />
-          <Route path="career" element={<CareerProfile />} />
+          <Route path="career" element={<Career />} />
+          <Route path="legacy" element={<CareerProfile />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

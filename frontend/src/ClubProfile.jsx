@@ -4,6 +4,7 @@ import { qs, useApi } from './lib/api'
 import { formatFee, formatMoney, ordinal, POSITION_GROUP, seasonLabel, surname } from './lib/format'
 import { ClubBackdrop, PitchLines, PlayerRow, ThemeScope } from './components/broadcast'
 import { RecordBook, Rivalry, StarPlayer } from './components/clubStory'
+import { DealRow } from './components/deals'
 import Emblem from './components/Emblem'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { MatchList } from './components/matches'
@@ -260,7 +261,7 @@ function Club({ club, careerId, onChanged }) {
   const [tab, setTab] = useState('overview')
   const squad = useApi(`/careers/${careerId}/players?club_id=${club.id}&limit=80`)
   const story = useApi(`/careers/${careerId}/clubs/${club.id}/story`)
-  const transfers = useApi(tab === 'transfers' ? `/careers/${careerId}/transfers?club_id=${club.id}&limit=200` : null)
+  const transfers = useApi(tab === 'transfers' ? `/careers/${careerId}/deals?club_id=${club.id}&sort=newest&limit=200` : null)
 
   return (
     <ThemeScope club={club} className="isolate">
@@ -396,21 +397,11 @@ function Club({ club, careerId, onChanged }) {
 
         {tab === 'transfers' && (
           <Async state={transfers} loadingLabel="Checking the ledger">
-            {(list) => list.length ? (
-              <ul className="space-y-2">
-                {list.map((t) => {
-                  const incoming = t.to_club_id === club.id
-                  return (
-                    <li key={t.id} className={`panel flex items-center gap-3 border-l-8 p-3 ${incoming ? 'border-pitch' : 'border-derby'}`}>
-                      <span className={`chip ${incoming ? 'bg-pitch text-night' : 'bg-derby'}`}>{incoming ? 'In' : 'Out'}</span>
-                      <PlayerFace gameId={t.player_game_id} name={t.player_name} className="h-10 w-10" />
-                      <Link to={`/players/${t.player_id}`} className="min-w-0 flex-1 truncate font-semibold hover:underline">{t.player_name}</Link>
-                      <ClubCrest club={incoming ? t.from_club : t.to_club} className="h-7 w-7" />
-                      <span className="num text-lg text-flood">{t.type === 'loan' ? 'Loan' : formatFee(t.fee)}</span>
-                    </li>
-                  )
-                })}
-              </ul>
+            {({ deals, total }) => deals.length ? (
+              <>
+                <ul className="grid gap-2">{deals.map((d) => <DealRow key={d.id} deal={d} careerId={careerId} />)}</ul>
+                {total > deals.length && <p className="mt-4 text-chalk-dim">These are the latest {deals.length} of {total} deals. Search for {club.name} in the <Link to="/transfers" className="underline">transfer centre</Link> to see the rest.</p>}
+              </>
             ) : <EmptyState icon="swap_horiz" title="No transfers logged yet">Moves show up as you sync the save after players change clubs.</EmptyState>}
           </Async>
         )}

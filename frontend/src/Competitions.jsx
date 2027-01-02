@@ -109,7 +109,7 @@ function Shelf({ list, comp, onPick }) {
     if (on) row.current.scrollTo({ left: on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' })
   }, [comp.id, list.length])
   return (
-    <div ref={row} className="relative flex gap-1 overflow-x-auto pb-1 pt-3 scrollbar-none">
+    <div ref={row} className="drag-bar relative flex gap-1 overflow-x-auto pt-3">
       {list.map((c) => {
         const on = c.id === comp.id
         return (

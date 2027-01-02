@@ -2,6 +2,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { unwrap, useApi } from './lib/api'
 import { formatFee, ordinal } from './lib/format'
 import { LowerThird, PitchLines, ThemeScope } from './components/broadcast'
+import CareerCard from './components/CareerCard'
 import { ClubCrest, TrophyImage } from './components/media'
 import { Async, EmptyState, Icon, SectionBanner, StatTile } from './components/ui'
 
@@ -47,7 +48,7 @@ function FinishChart({ seasons }) {
   )
 }
 
-function Legacy({ data }) {
+function Legacy({ data, career }) {
   const tc = data.trophy_counts
   const seasons = data.club_journey.flatMap((t) => t.seasons.map((s) => ({ ...s, club: t.club })))
   const winPct = data.career_win_pct
@@ -78,6 +79,7 @@ function Legacy({ data }) {
               <div className="num text-giant leading-none text-cyan">{data.total_seasons}</div>
               <div className="label">Seasons</div>
             </div>
+            <div className="sm:ml-auto"><CareerCard career={career} /></div>
           </div>
         </div>
       </section>
@@ -185,5 +187,5 @@ export default function CareerProfile() {
   const { career } = useOutletContext()
   const state = useApi(career ? `/careers/${career.id}/profile` : null, { select: unwrap })
   if (!career) return <EmptyState icon="public" title="No universe selected" />
-  return <Async state={state} loadingLabel="Polishing the silverware">{(data) => <Legacy data={data} />}</Async>
+  return <Async state={state} loadingLabel="Polishing the silverware">{(data) => <Legacy data={data} career={career} />}</Async>
 }

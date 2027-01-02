@@ -8,11 +8,11 @@ const day = (iso) => date(iso, { weekday: 'long', day: 'numeric', month: 'long',
 const extra = (f) => (f.status === 'PEN' ? `${f.home_pens}–${f.away_pens} on penalties` : f.status === 'AET' ? 'After extra time' : null)
 
 /** Half of a match graphic: the club's shirt, its emblem behind and its name in front. */
-export function ClubHalf({ club, right, link, children }) {
+export function ClubHalf({ club, right, link, empty = 'To be decided', children }) {
   const body = (
     <div className={`relative flex h-full flex-col justify-end gap-3 p-4 sm:p-6 ${right ? 'items-end pl-10 text-right' : 'items-start pr-10'}`}>
       <ClubCrest club={club} name="" className="h-14 w-14 sm:h-24 sm:w-24" />
-      <span className="max-w-full font-display text-xl uppercase leading-none [overflow-wrap:anywhere] [text-shadow:0_2px_10px_rgb(var(--night))] sm:text-4xl">{club?.name || 'To be decided'}</span>
+      <span className="max-w-full font-display text-xl uppercase leading-none [overflow-wrap:anywhere] [text-shadow:0_2px_10px_rgb(var(--night))] sm:text-4xl">{club?.name || empty}</span>
       {children}
     </div>
   )

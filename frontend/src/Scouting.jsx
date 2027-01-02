@@ -7,7 +7,8 @@ import Emblem from './components/Emblem'
 import { ClubCrest, PlayerFace, TrophyImage } from './components/media'
 import { HonourChip, StarButton } from './components/players'
 import SuggestBar from './components/SuggestBar'
-import { EmptyState, ErrorState, Async, Flag, Icon, Loader, PillGroup, PositionChip, Tabs } from './components/ui'
+import { Loader } from './components/Loading'
+import { EmptyState, ErrorState, Async, Flag, Icon, PillGroup, PositionChip, Tabs } from './components/ui'
 
 const PAGE = 30
 const LISTS = ['nation', 'league', 'club', 'role', 'position', 'trophy']

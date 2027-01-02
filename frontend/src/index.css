@@ -124,11 +124,6 @@
       radial-gradient(52rem 32rem at 60% 115%, rgb(var(--club-1) / .22), transparent 62%);
     background-attachment: fixed;
   }
-  .stripes-loud {
-    background-image: repeating-linear-gradient(115deg,
-      rgb(var(--pitch)) 0 18px, rgb(var(--flood)) 18px 36px, rgb(var(--derby)) 36px 54px,
-      rgb(var(--cyan)) 54px 72px, rgb(var(--violet)) 72px 90px, rgb(var(--tangerine)) 90px 108px);
-  }
   .hazard {
     background-image: repeating-linear-gradient(135deg, rgb(var(--flood)) 0 14px, rgb(var(--night)) 14px 28px);
   }
@@ -151,6 +146,48 @@
   .text-outline { -webkit-text-stroke: 2px rgb(var(--chalk)); color: transparent; }
   .scrollbar-none { scrollbar-width: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
+  /* A row you can drag along: the bar is thick enough to grab and in your club's colour */
+  .drag-bar { padding-bottom: .6rem; }
+  .drag-bar::-webkit-scrollbar { height: 16px; }
+  .drag-bar::-webkit-scrollbar-track { background: linear-gradient(rgb(255 255 255 / .16) 0 0) center / 100% 4px no-repeat; }
+  .drag-bar::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 99px; background: rgb(var(--club-1)) padding-box; }
+  .drag-bar::-webkit-scrollbar-thumb:hover { border-width: 2px; }
+  .drag-bar::-webkit-scrollbar-thumb:active { background-color: rgb(var(--chalk)); }
+  @supports not selector(::-webkit-scrollbar) {
+    .drag-bar { scrollbar-width: thin; scrollbar-color: rgb(var(--club-1)) rgb(255 255 255 / .16); }
+  }
+
+  /* Loading: the ball goes from player to player and into the net (components/Loading.jsx) */
+  .pm-ball { animation: pm-ball 3.3s infinite; }
+  .pm-trail { stroke-dasharray: 100 100; animation: pm-trail 3.3s infinite; }
+  .pm-player { transform-box: fill-box; transform-origin: center; animation: pm-player 3.3s var(--at) infinite; }
+  .pm-net { transform-origin: 294px 84px; animation: pm-net 3.3s infinite; }
+  @keyframes pm-ball {
+    0% { transform: translate(34px, 104px); }
+    12%, 16% { transform: translate(96px, 42px); }
+    28%, 32% { transform: translate(150px, 120px); }
+    44%, 48% { transform: translate(214px, 52px); }
+    56%, 88% { transform: translate(300px, 84px); opacity: 1; }
+    94%, 100% { transform: translate(300px, 84px); opacity: 0; }
+  }
+  @keyframes pm-trail {
+    0% { stroke-dashoffset: 100; }
+    12%, 16% { stroke-dashoffset: 74.9; }
+    28%, 32% { stroke-dashoffset: 47.9; }
+    44%, 48% { stroke-dashoffset: 21.5; }
+    56%, 78% { stroke-dashoffset: 0; opacity: 1; }
+    94%, 100% { stroke-dashoffset: 0; opacity: 0; }
+  }
+  @keyframes pm-player { 0% { transform: scale(1.35); } 10%, 100% { transform: none; } }
+  @keyframes pm-net { 0%, 55% { transform: none; } 59% { transform: scaleX(1.6); } 66% { transform: scaleX(.9); } 72%, 100% { transform: none; } }
+
+  .boot-lamp { animation: lamp .5s both; filter: drop-shadow(0 0 7px rgb(255 251 224 / .9)); }
+  .boot-beam { animation: beam 1.1s .35s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes lamp { 0% { opacity: .12; } 30% { opacity: .9; } 45% { opacity: .25; } 100% { opacity: 1; } }
+  @keyframes beam { from { opacity: 0; } }
+  .boot-pitch { position: absolute; bottom: 0; width: min(64rem, 150vw); perspective: 700px; }
+  .boot-pitch > div { transform: rotateX(58deg); transform-origin: bottom; }
+
   .mask-fade-r { mask-image: linear-gradient(90deg, #000 85%, transparent); }
 }
 

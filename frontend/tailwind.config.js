@@ -38,17 +38,12 @@ export default {
         rise: { from: { opacity: 0, transform: 'translateY(14px)' }, to: { opacity: 1, transform: 'none' } },
         sweep: { from: { transform: 'translateX(-120%) skewX(-20deg)' }, to: { transform: 'translateX(320%) skewX(-20deg)' } },
         fill: { from: { transform: 'scaleX(0)' }, to: { transform: 'scaleX(1)' } },
-        bounceball: {
-          '0%,100%': { transform: 'translateY(0) scale(1.1, 0.9)' },
-          '50%': { transform: 'translateY(-28px) scale(1)' },
-        },
       },
       animation: {
         ticker: 'ticker 60s linear infinite',
         rise: 'rise .45s cubic-bezier(.2,.8,.2,1) both',
         sweep: 'sweep 2.8s ease-in-out infinite',
         fill: 'fill .9s cubic-bezier(.2,.8,.2,1) both',
-        bounceball: 'bounceball .7s ease-in-out infinite',
       },
     },
   },

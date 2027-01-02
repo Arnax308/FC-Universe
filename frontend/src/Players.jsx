@@ -3,7 +3,8 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import { apiGet, qs } from './lib/api'
 import { FutCard } from './components/broadcast'
 import SuggestBar from './components/SuggestBar'
-import { EmptyState, ErrorState, Loader, PageHeader, PillGroup } from './components/ui'
+import { Loader } from './components/Loading'
+import { EmptyState, ErrorState, PageHeader, PillGroup } from './components/ui'
 
 const PAGE = 60
 const POSITIONS = ['', 'GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST']
